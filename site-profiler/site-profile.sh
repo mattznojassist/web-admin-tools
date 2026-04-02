@@ -6,6 +6,9 @@ JSON_OUTPUT=0
 OUTPUT_DIR="/tmp"
 QUIET=0
 SECTIONS="all"
+LEVEL="standard"
+CRAWL_DEPTH=3
+CRAWL_MAX=10
 TIMEOUT=15
 USER_AGENT="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
@@ -38,19 +41,34 @@ while [[ $# -gt 0 ]]; do
       USER_AGENT="$2"
       shift 2
       ;;
+    --level)
+      LEVEL="$2"
+      shift 2
+      ;;
+    --crawl-depth)
+      CRAWL_DEPTH="$2"
+      shift 2
+      ;;
+    --crawl-max)
+      CRAWL_MAX="$2"
+      shift 2
+      ;;
     --help|-h)
       echo "Usage: bash site-profile.sh <url> [options]"
       echo "Options:"
-      echo "  --json              Also produce JSON output file"
-      echo "  --output <dir>      Save reports to this directory (default: /tmp/)"
-      echo "  --quiet             Print summary section only to terminal"
-      echo "  --sections <list>   Comma-separated list of sections to run"
-      echo "  --timeout <sec>     Per-request timeout for curl and dig (default: 15)"
-      echo "  --user-agent <str>  Custom User-Agent string"
+      echo "  --json                Also produce JSON output file"
+      echo "  --level <q|s|d>       Scan level: quick, standard (default), deep"
+      echo "  --output <dir>        Save reports to this directory (default: /tmp/)"
+      echo "  --quiet               Print summary section only to terminal"
+      echo "  --sections <list>     Comma-separated list of sections to run (prefix with + to add to level)"
+      echo "  --timeout <sec>       Per-request timeout for curl and dig (default: 15)"
+      echo "  --user-agent <str>    Custom User-Agent string"
+      echo "  --crawl-depth <N>     Multi-page crawl link depth (default: 3, deep only)"
+      echo "  --crawl-max <N>       Max pages to crawl (default: 10, deep only)"
       exit 0
       ;;
     --version)
-      echo "Site Profiler v1.2"
+      echo "Site Profiler v2.0"
       exit 0
       ;;
     *)
@@ -104,6 +122,10 @@ JSON_FILE="${OUTPUT_DIR}/site-profile-${DOMAIN}-${TIMESTAMP}.json"
 TMP_DATA="/tmp/sp-data-$$"
 TMP_HTML="/tmp/sp-html-$$"
 TMP_HEADERS="/tmp/sp-headers-$$"
+TMP_COOKIES="/tmp/sp-cookies-$$"
+TMP_CRAWL_TECHS="/tmp/sp-crawl-techs-$$"
+COOKIES_RAN=0
+START_TIME=$(date +%s)
 
 touch "$REPORT"
 touch "$TMP_DATA"
@@ -176,51 +198,67 @@ print_text() {
   printf "%s\n" "$msg" | strip_ansi >> "$REPORT"
 }
 
-# Dependency resolution
-if [[ "$SECTIONS" != "all" ]]; then
-  # Parse SECTIONS into a newline-separated list
-  SEC_LIST=$(echo "$SECTIONS" | tr ',' '\n')
-  
-  # Resolve dependencies
-  # tech -> headers, page, dns
-  if echo "$SEC_LIST" | grep -q "^tech$"; then
-    SEC_LIST=$(echo -e "${SEC_LIST}\nheaders\npage\ndns")
-  fi
-  # security -> headers
-  if echo "$SEC_LIST" | grep -q "^security$"; then
-    SEC_LIST=$(echo -e "${SEC_LIST}\nheaders")
-  fi
-  # hosting -> dns
-  if echo "$SEC_LIST" | grep -q "^hosting$"; then
-    SEC_LIST=$(echo -e "${SEC_LIST}\ndns")
-  fi
-  # assets -> page
-  if echo "$SEC_LIST" | grep -q "^assets$"; then
-    SEC_LIST=$(echo -e "${SEC_LIST}\npage")
-  fi
-  # externals -> page
-  if echo "$SEC_LIST" | grep -q "^externals$"; then
-    SEC_LIST=$(echo -e "${SEC_LIST}\npage")
-  fi
-  
-  # Deduplicate
-  SECTIONS_RUN=$(echo "$SEC_LIST" | sort -u)
+# Build section list from level
+QUICK_SECS="dns headers security tls page tech hosting"
+STANDARD_SECS="$QUICK_SECS whois redirects assets externals robots cookies http-version perf waf dns-security well-known cdn-analysis a11y whatweb nmap"
+DEEP_SECS="$STANDARD_SECS subdomains js-versions api-discovery crawl"
+
+case "$LEVEL" in
+  quick|q) LEVEL_SECS="$QUICK_SECS" ;;
+  standard|s) LEVEL_SECS="$STANDARD_SECS" ;;
+  deep|d) LEVEL_SECS="$DEEP_SECS" ;;
+  *) echo "Error: Unknown level '$LEVEL'. Use quick, standard, or deep."; exit 1 ;;
+esac
+
+# Section resolution
+if [[ "$SECTIONS" == "all" ]]; then
+  # Use level sections
+  SEC_LIST=$(echo "$LEVEL_SECS" | tr ' ' '\n')
+elif [[ "$SECTIONS" == +* ]]; then
+  # Additive mode: level + extra sections
+  EXTRA=$(echo "${SECTIONS#+}" | tr ',' '\n')
+  SEC_LIST=$(printf "%s\n%s" "$(echo "$LEVEL_SECS" | tr ' ' '\n')" "$EXTRA")
 else
-  SECTIONS_RUN="dns headers page security tls redirects whois robots assets tech externals hosting whatweb nmap"
+  # Override mode: only these sections
+  SEC_LIST=$(echo "$SECTIONS" | tr ',' '\n')
 fi
+
+# Resolve dependencies (run after additive applied)
+resolve_deps() {
+  local list="$1"
+  # tech -> headers, page, dns
+  if echo "$list" | grep -q "^tech$"; then list=$(printf "%s\nheaders\npage\ndns" "$list"); fi
+  # security -> headers
+  if echo "$list" | grep -q "^security$"; then list=$(printf "%s\nheaders" "$list"); fi
+  # hosting -> dns
+  if echo "$list" | grep -q "^hosting$"; then list=$(printf "%s\ndns" "$list"); fi
+  # assets -> page
+  if echo "$list" | grep -q "^assets$"; then list=$(printf "%s\npage" "$list"); fi
+  # externals -> page
+  if echo "$list" | grep -q "^externals$"; then list=$(printf "%s\npage" "$list"); fi
+  # waf -> headers
+  if echo "$list" | grep -q "^waf$"; then list=$(printf "%s\nheaders" "$list"); fi
+  # dns-security -> dns
+  if echo "$list" | grep -q "^dns-security$"; then list=$(printf "%s\ndns" "$list"); fi
+  # cdn-analysis -> headers, page
+  if echo "$list" | grep -q "^cdn-analysis$"; then list=$(printf "%s\nheaders\npage" "$list"); fi
+  # a11y -> page
+  if echo "$list" | grep -q "^a11y$"; then list=$(printf "%s\npage" "$list"); fi
+  # js-versions -> page, assets, tech
+  if echo "$list" | grep -q "^js-versions$"; then list=$(printf "%s\npage\nassets\ntech" "$list"); fi
+  # crawl -> page, tech, robots
+  if echo "$list" | grep -q "^crawl$"; then list=$(printf "%s\npage\ntech\nrobots" "$list"); fi
+  echo "$list" | sort -u
+}
+
+SECTIONS_RUN=$(resolve_deps "$SEC_LIST")
 
 # Global state
 IP=""
 
 should_run() {
   local sec="$1"
-  if [[ "$SECTIONS" == "all" ]]; then
-    return 0
-  fi
-  if echo "$SECTIONS_RUN" | grep -q "^${sec}$"; then
-    return 0
-  fi
-  return 1
+  echo "$SECTIONS_RUN" | grep -q "^${sec}$"
 }
 
 # --- SECTION: DNS ---
@@ -429,7 +467,7 @@ fi
 
 # --- SECTION: PAGE CONTENT ---
 if should_run "page" || should_run "assets" || should_run "tech" || should_run "externals"; then
-  curl -sL --max-time "$TIMEOUT" -A "$USER_AGENT" "$URL" > "$TMP_HTML" || true
+  curl -sL --max-time "$TIMEOUT" -A "$USER_AGENT" -c "$TMP_COOKIES" "$URL" > "$TMP_HTML" || true
 fi
 
 if should_run "page"; then
@@ -524,85 +562,99 @@ fi
 if should_run "tech"; then
   print_header "Technology Fingerprints"
   
+  # check_tech [mode] — mode is optional 4th arg: "crawl" runs silently
   check_tech() {
     local name="$1"
     local pattern="$2"
-    local source="$3" # html, headers, mx
+    local source="$3" # html, headers, mx, both
+    local mode="${4:-}" # empty or "crawl"
+    local html_file="${5:-$TMP_HTML}" # override HTML file for crawl
     local found=0
     
     if [[ "$source" == "html" || "$source" == "both" ]]; then
-      grep -qiE "$pattern" "$TMP_HTML" && found=1
+      grep -qiE "$pattern" "$html_file" 2>/dev/null && found=1
     fi
     if [[ "$source" == "headers" || "$source" == "both" ]]; then
-      grep -qiE "$pattern" "$TMP_HEADERS" && found=1
+      grep -qiE "$pattern" "$TMP_HEADERS" 2>/dev/null && found=1
     fi
     if [[ "$source" == "mx" ]]; then
       echo "$MX_REC" | grep -qiE "$pattern" && found=1
     fi
     
     if [[ $found -eq 1 ]]; then
-      print_ok "$name"
-      echo "technologies+=$name" >> "$TMP_DATA"
+      if [[ "$mode" == "crawl" ]]; then
+        echo "$name" >> "$TMP_CRAWL_TECHS"
+      else
+        print_ok "$name"
+        echo "technologies+=$name" >> "$TMP_DATA"
+      fi
     fi
   }
   
+  run_all_tech_checks() {
+    local mode="${1:-}"
+    local html_file="${2:-$TMP_HTML}"
   # Frontend Frameworks
-  check_tech "React" "react(\.production)?\.min\.js|_reactRoot|data-reactroot" "html"
-  check_tech "Next.js" "_next/static|__NEXT_DATA__" "html"
-  check_tech "Vue.js" "data-v-|vue\.min\.js|__VUE__" "html"
-  check_tech "Nuxt" "_nuxt/|__NUXT__" "html"
-  check_tech "Angular" "ng-version|ng-app" "html"
-  check_tech "Svelte" "svelte/|__svelte|\.svelte-" "html"
-  check_tech "Astro" "astro-island" "html"
-  check_tech "jQuery" "jquery.*\.js" "html"
-  check_tech "htmx" "htmx\.org|htmx\.min\.js" "html"
-  check_tech "Alpine.js" "alpinejs|x-data=" "html"
+  check_tech "React" "react(\.production)?\.min\.js|_reactRoot|data-reactroot" "html" "$mode" "$html_file"
+  check_tech "Next.js" "_next/static|__NEXT_DATA__" "html" "$mode" "$html_file"
+  check_tech "Vue.js" "data-v-|vue\.min\.js|__VUE__" "html" "$mode" "$html_file"
+  check_tech "Nuxt" "_nuxt/|__NUXT__" "html" "$mode" "$html_file"
+  check_tech "Angular" "ng-version|ng-app" "html" "$mode" "$html_file"
+  check_tech "Svelte" "svelte/|__svelte|\.svelte-" "html" "$mode" "$html_file"
+  check_tech "Astro" "astro-island" "html" "$mode" "$html_file"
+  check_tech "jQuery" "jquery.*\.js" "html" "$mode" "$html_file"
+  check_tech "htmx" "htmx\.org|htmx\.min\.js" "html" "$mode" "$html_file"
+  check_tech "Alpine.js" "alpinejs|x-data=" "html" "$mode" "$html_file"
   
   # CSS
-  check_tech "Tailwind CSS" "tailwindcss|tailwind\.css" "html"
-  check_tech "Bootstrap" "bootstrap\.min\.css|bootstrap\.css" "html"
+  check_tech "Tailwind CSS" "tailwindcss|tailwind\.css" "html" "$mode" "$html_file"
+  check_tech "Bootstrap" "bootstrap\.min\.css|bootstrap\.css" "html" "$mode" "$html_file"
   
   # CMS / Site Builders
-  check_tech "WordPress" "wp-content/|wp-includes/" "html"
-  check_tech "Shopify" "cdn\.shopify\.com|Shopify\.theme" "both"
-  check_tech "Wix" "wix\.com|X-Wix-" "both"
-  check_tech "Squarespace" "squarespace\.com" "both"
-  check_tech "Webflow" "webflow\.[a-z0-9]+\.css|data-wf-site" "html"
-  check_tech "Ghost" "ghost\.org|content/themes/" "html"
-  check_tech "Hugo" "gohugo\.io|hugo-version|hugo_gen" "html"
+  check_tech "WordPress" "wp-content/|wp-includes/" "html" "$mode" "$html_file"
+  check_tech "Shopify" "cdn\.shopify\.com|Shopify\.theme" "both" "$mode" "$html_file"
+  check_tech "Wix" "wix\.com|X-Wix-" "both" "$mode" "$html_file"
+  check_tech "Squarespace" "squarespace\.com" "both" "$mode" "$html_file"
+  check_tech "Webflow" "webflow\.[a-z0-9]+\.css|data-wf-site" "html" "$mode" "$html_file"
+  check_tech "Ghost" "ghost\.org|content/themes/" "html" "$mode" "$html_file"
+  check_tech "Hugo" "gohugo\.io|hugo-version|hugo_gen" "html" "$mode" "$html_file"
   
   # Analytics
-  check_tech "Google Analytics" "google-analytics\.com/analytics\.js|gtag/js" "html"
-  check_tech "Google Tag Manager" "googletagmanager\.com/gtm\.js" "html"
-  check_tech "Facebook Pixel" "connect\.facebook\.net/.*/fbevents\.js" "html"
-  check_tech "Plausible" "plausible\.io/js" "html"
+  check_tech "Google Analytics" "google-analytics\.com/analytics\.js|gtag/js" "html" "$mode" "$html_file"
+  check_tech "Google Tag Manager" "googletagmanager\.com/gtm\.js" "html" "$mode" "$html_file"
+  check_tech "Facebook Pixel" "connect\.facebook\.net/.*/fbevents\.js" "html" "$mode" "$html_file"
+  check_tech "Plausible" "plausible\.io/js" "html" "$mode" "$html_file"
   
   # CDN / Hosting
-  check_tech "Cloudflare" "cf-ray|cloudflare" "headers"
-  check_tech "Vercel" "x-vercel-" "headers"
-  check_tech "Netlify" "x-nf-request-id" "headers"
-  check_tech "AWS CloudFront" "cloudfront\.net" "both"
-  check_tech "AWS S3" "s3\.amazonaws\.com|x-amz-" "both"
-  check_tech "GitHub Pages" "x-github-request-id|github\.io" "both"
+  check_tech "Cloudflare" "cf-ray|cloudflare" "headers" "$mode" "$html_file"
+  check_tech "Vercel" "x-vercel-" "headers" "$mode" "$html_file"
+  check_tech "Netlify" "x-nf-request-id" "headers" "$mode" "$html_file"
+  check_tech "AWS CloudFront" "cloudfront\.net" "both" "$mode" "$html_file"
+  check_tech "AWS S3" "s3\.amazonaws\.com|x-amz-" "both" "$mode" "$html_file"
+  check_tech "GitHub Pages" "x-github-request-id|github\.io" "both" "$mode" "$html_file"
   
   # Build Tools
-  check_tech "Vite" "/@vite/|vite/modulepreload|vite-plugin" "html"
-  check_tech "Webpack" "webpack-" "html"
-  check_tech "Parcel" "parcelRequire|parcel-bundler" "html"
+  check_tech "Vite" "/@vite/|vite/modulepreload|vite-plugin" "html" "$mode" "$html_file"
+  check_tech "Webpack" "webpack-" "html" "$mode" "$html_file"
+  check_tech "Parcel" "parcelRequire|parcel-bundler" "html" "$mode" "$html_file"
   
   # Services
-  check_tech "Google Fonts" "fonts\.googleapis\.com" "html"
-  check_tech "Font Awesome" "fontawesome" "html"
-  check_tech "reCAPTCHA" "google\.com/recaptcha" "html"
-  check_tech "Stripe" "js\.stripe\.com" "html"
-  check_tech "Intercom" "widget\.intercom\.io" "html"
-  check_tech "Sentry" "browser\.sentry-cdn\.com" "html"
-  check_tech "Datadog" "browser-logs-us\.datadoghq\.com" "html"
+  check_tech "Google Fonts" "fonts\.googleapis\.com" "html" "$mode" "$html_file"
+  check_tech "Font Awesome" "fontawesome" "html" "$mode" "$html_file"
+  check_tech "reCAPTCHA" "google\.com/recaptcha" "html" "$mode" "$html_file"
+  check_tech "Stripe" "js\.stripe\.com" "html" "$mode" "$html_file"
+  check_tech "Intercom" "widget\.intercom\.io" "html" "$mode" "$html_file"
+  check_tech "Sentry" "browser\.sentry-cdn\.com" "html" "$mode" "$html_file"
+  check_tech "Datadog" "browser-logs-us\.datadoghq\.com" "html" "$mode" "$html_file"
   
   # Email
-  check_tech "Google Workspace Email" "aspmx\.l\.google\.com" "mx"
-  check_tech "Microsoft 365 Email" "mail\.protection\.outlook\.com" "mx"
-  check_tech "ProtonMail" "protonmail\.ch" "mx"
+  check_tech "Google Workspace Email" "aspmx\.l\.google\.com" "mx" "$mode" "$html_file"
+  check_tech "Microsoft 365 Email" "mail\.protection\.outlook\.com" "mx" "$mode" "$html_file"
+  check_tech "ProtonMail" "protonmail\.ch" "mx" "$mode" "$html_file"
+  }
+
+  # Run tech checks in normal mode
+  run_all_tech_checks "" "$TMP_HTML"
 fi
 
 # --- SECTION: EXTERNALS ---
@@ -709,6 +761,732 @@ if should_run "nmap"; then
   fi
 fi
 
+# --- SECTION: COOKIES ---
+if should_run "cookies"; then
+  COOKIES_RAN=1
+  print_header "Cookie Analysis"
+  
+  COOKIE_COUNT=0
+  TRACKING_COUNT=0
+  SESSION_COUNT=0
+  
+  if [[ -f "$TMP_COOKIES" ]]; then
+    # Parse Netscape cookie jar (skip comment lines)
+    while IFS=$'\t' read -r c_domain c_flag c_path c_secure c_expiry c_name c_value; do
+      [[ "$c_domain" == \#* ]] && continue
+      [[ -z "$c_name" ]] && continue
+      COOKIE_COUNT=$((COOKIE_COUNT + 1))
+      
+      # Classify cookie
+      c_category="other"
+      c_name_lower=$(echo "$c_name" | tr '[:upper:]' '[:lower:]')
+      case "$c_name_lower" in
+        *session*|*sess*|*token*|*auth*|*csrf*|*jwt*|*sid*) c_category="session"; SESSION_COUNT=$((SESSION_COUNT + 1)) ;;
+        _ga*|_gid*|_fbp*|_gcl*|*hubspot*|_uet*|_tt_*) c_category="tracking"; TRACKING_COUNT=$((TRACKING_COUNT + 1)) ;;
+        *cookieconsent*|*cookiecontrol*|*eupubconsent*|*optanonconsent*) c_category="consent" ;;
+        __cf*|__cfduid*|_vercel*|*akamai*) c_category="cdn" ;;
+      esac
+      
+      # Check Set-Cookie headers for flags
+      c_secure_flag="false"
+      c_httponly="false"
+      c_samesite=""
+      SC_HDR=$(grep -i "^Set-Cookie:.*${c_name}=" "$TMP_HEADERS" 2>/dev/null | head -1 || true)
+      if [[ -n "$SC_HDR" ]]; then
+        echo "$SC_HDR" | grep -qi "; *Secure" && c_secure_flag="true"
+        echo "$SC_HDR" | grep -qi "; *HttpOnly" && c_httponly="true"
+        c_samesite=$(echo "$SC_HDR" | grep -ioE 'SameSite=[A-Za-z]+' | head -1 | sed 's/SameSite=//i')
+      fi
+      
+      # Persistent or session?
+      c_persistent="false"
+      if [[ "$c_expiry" != "0" ]] && [[ -n "$c_expiry" ]]; then
+        c_persistent="true"
+      fi
+      
+      # Truncate value
+      c_val_short=$(echo "$c_value" | head -c 40)
+      
+      print_indent "${c_name} (${c_category}) domain=${c_domain}"
+      
+      # Warnings
+      if [[ "$c_secure_flag" == "false" ]]; then
+        print_warn "  ${c_name}: missing Secure flag"
+      fi
+      if [[ "$c_category" == "session" ]] && [[ "$c_httponly" == "false" ]]; then
+        print_warn "  ${c_name}: session cookie missing HttpOnly"
+      fi
+      
+      # JSON
+      echo "cookies+={\"name\": \"${c_name}\", \"domain\": \"${c_domain}\", \"secure\": ${c_secure_flag}, \"httponly\": ${c_httponly}, \"samesite\": \"${c_samesite}\", \"category\": \"${c_category}\", \"persistent\": ${c_persistent}}" >> "$TMP_DATA"
+      
+    done < "$TMP_COOKIES"
+  fi
+  
+  if [[ $COOKIE_COUNT -eq 0 ]]; then
+    print_text "  No cookies set"
+  else
+    print_kv "Total Cookies" "$COOKIE_COUNT"
+    print_kv "Tracking" "$TRACKING_COUNT"
+    print_kv "Session/Auth" "$SESSION_COUNT"
+  fi
+fi
+
+# --- SECTION: HTTP VERSION ---
+if should_run "http-version"; then
+  print_header "HTTP Version Detection"
+  
+  H1="true"
+  H2="false"
+  H3="false"
+  H3_SOURCE=""
+  
+  # HTTP/2 check
+  H2_VER=$(curl -sI --http2 --max-time "$TIMEOUT" -o /dev/null -w '%{http_version}' "$URL" 2>/dev/null || echo "")
+  if [[ "$H2_VER" == "2" ]] || [[ "$H2_VER" == "2.0" ]]; then
+    H2="true"
+    print_ok "HTTP/2: supported"
+  else
+    print_kv "HTTP/2" "not detected"
+  fi
+  
+  # ALPN check
+  ALPN=$(echo | openssl s_client -alpn h2,http/1.1 -connect "$DOMAIN:443" -servername "$DOMAIN" 2>/dev/null | grep "ALPN protocol:" | sed 's/.*ALPN protocol: *//' | tr -d '\r' || true)
+  if [[ -n "$ALPN" ]]; then
+    print_kv "ALPN" "$ALPN"
+  fi
+  
+  # HTTP/3 check
+  CURL_HAS_H3=0
+  curl --version 2>/dev/null | grep -qi "http3" && CURL_HAS_H3=1
+  if [[ "$CURL_HAS_H3" -gt 0 ]]; then
+    H3_VER=$(curl -sI --http3 --max-time "$TIMEOUT" -o /dev/null -w '%{http_version}' "$URL" 2>/dev/null || echo "")
+    if [[ "$H3_VER" == "3" ]]; then
+      H3="true"
+      H3_SOURCE="curl"
+      print_ok "HTTP/3: supported (verified by curl)"
+    fi
+  fi
+  
+  # Fallback: check Alt-Svc header
+  if [[ "$H3" == "false" ]] && [[ -f "$TMP_HEADERS" ]]; then
+    ALT_SVC=$(grep -i "^alt-svc:" "$TMP_HEADERS" | head -1 | tr -d '\r' || true)
+    if echo "$ALT_SVC" | grep -qi "h3="; then
+      H3="true"
+      H3_SOURCE="alt-svc"
+      print_ok "HTTP/3: advertised via Alt-Svc (curl can't verify)"
+    fi
+  fi
+  
+  [[ "$H3" == "false" ]] && print_kv "HTTP/3" "not detected"
+  
+  echo "http_versions.http1=$H1" >> "$TMP_DATA"
+  echo "http_versions.http2=$H2" >> "$TMP_DATA"
+  echo "http_versions.http3=$H3" >> "$TMP_DATA"
+  [[ -n "$H3_SOURCE" ]] && echo "http_versions.http3_source=$H3_SOURCE" >> "$TMP_DATA"
+fi
+
+# --- SECTION: PERFORMANCE ---
+if should_run "perf"; then
+  print_header "Response Performance"
+  
+  PERF_OUT=$(curl -sL -o /dev/null --max-time "$TIMEOUT" -A "$USER_AGENT" -w \
+    'dns_lookup:%{time_namelookup}\ntcp_connect:%{time_connect}\ntls_handshake:%{time_appconnect}\nttfb:%{time_starttransfer}\ntotal:%{time_total}\nsize_download:%{size_download}\nspeed_download:%{speed_download}\nnum_redirects:%{num_redirects}\n' \
+    "$URL" 2>/dev/null || true)
+  
+  P_DNS=$(echo "$PERF_OUT" | grep "^dns_lookup:" | cut -d: -f2)
+  P_TCP=$(echo "$PERF_OUT" | grep "^tcp_connect:" | cut -d: -f2)
+  P_TLS=$(echo "$PERF_OUT" | grep "^tls_handshake:" | cut -d: -f2)
+  P_TTFB=$(echo "$PERF_OUT" | grep "^ttfb:" | cut -d: -f2)
+  P_TOTAL=$(echo "$PERF_OUT" | grep "^total:" | cut -d: -f2)
+  P_SIZE=$(echo "$PERF_OUT" | grep "^size_download:" | cut -d: -f2)
+  P_SPEED=$(echo "$PERF_OUT" | grep "^speed_download:" | cut -d: -f2)
+  P_REDIR=$(echo "$PERF_OUT" | grep "^num_redirects:" | cut -d: -f2)
+  
+  print_kv "DNS Lookup" "${P_DNS}s"
+  print_kv "TCP Connect" "${P_TCP}s"
+  if [[ "$P_TLS" == "0.000000" ]]; then
+    print_kv "TLS Handshake" "N/A (no TLS)"
+  else
+    print_kv "TLS Handshake" "${P_TLS}s"
+  fi
+  print_kv "TTFB" "${P_TTFB}s"
+  print_kv "Total Time" "${P_TOTAL}s"
+  print_kv "Download Size" "${P_SIZE} bytes"
+  print_kv "Speed" "${P_SPEED} bytes/sec"
+  print_kv "Redirects" "$P_REDIR"
+  
+  # Rating
+  TTFB_MS=$(echo "$P_TTFB" | awk '{printf "%d", $1 * 1000}')
+  if [[ $TTFB_MS -lt 200 ]]; then
+    print_ok "TTFB: Fast (<200ms)"
+  elif [[ $TTFB_MS -lt 600 ]]; then
+    print_text "  TTFB: OK (200-600ms)"
+  else
+    print_warn "TTFB: Slow (>600ms)"
+  fi
+  
+  print_text "  Note: Server-side metrics only, not browser rendering time."
+  
+  # JSON (convert to ms integers)
+  DNS_MS=$(echo "$P_DNS" | awk '{printf "%d", $1 * 1000}')
+  TCP_MS=$(echo "$P_TCP" | awk '{printf "%d", $1 * 1000}')
+  TLS_MS=$(echo "$P_TLS" | awk '{printf "%d", $1 * 1000}')
+  TOTAL_MS=$(echo "$P_TOTAL" | awk '{printf "%d", $1 * 1000}')
+  SPEED_INT=$(echo "$P_SPEED" | awk '{printf "%d", $1}')
+  SIZE_INT=$(echo "$P_SIZE" | awk '{printf "%d", $1}')
+  REDIR_INT=$(echo "$P_REDIR" | awk '{printf "%d", $1}')
+  
+  echo "performance.dns_lookup_ms=$DNS_MS" >> "$TMP_DATA"
+  echo "performance.tcp_connect_ms=$TCP_MS" >> "$TMP_DATA"
+  echo "performance.tls_handshake_ms=$TLS_MS" >> "$TMP_DATA"
+  echo "performance.ttfb_ms=$TTFB_MS" >> "$TMP_DATA"
+  echo "performance.total_ms=$TOTAL_MS" >> "$TMP_DATA"
+  echo "performance.download_bytes=$SIZE_INT" >> "$TMP_DATA"
+  echo "performance.speed_bytes_sec=$SPEED_INT" >> "$TMP_DATA"
+  echo "performance.redirects=$REDIR_INT" >> "$TMP_DATA"
+fi
+
+# --- SECTION: WAF ---
+if should_run "waf"; then
+  print_header "WAF / Proxy Detection"
+  
+  WAF_FOUND=""
+  
+  waf_check() {
+    local name="$1" pattern="$2" source="$3"
+    case "$source" in
+      headers) grep -qiE "$pattern" "$TMP_HEADERS" 2>/dev/null && WAF_FOUND="${WAF_FOUND}${name}\n" && print_ok "$name detected" && echo "waf+=$name" >> "$TMP_DATA" ;;
+      cookies)
+        if [[ $COOKIES_RAN -eq 1 ]] && [[ -f "$TMP_COOKIES" ]]; then
+          grep -qiE "$pattern" "$TMP_COOKIES" 2>/dev/null && WAF_FOUND="${WAF_FOUND}${name}\n" && print_ok "$name detected (cookie)" && echo "waf+=$name" >> "$TMP_DATA"
+        fi ;;
+    esac
+  }
+  
+  waf_check "Cloudflare" "cf-ray|server:.*cloudflare" "headers"
+  waf_check "AWS WAF" "x-amzn-waf-" "headers"
+  waf_check "Akamai" "x-akamai-transformed|akamaighost" "headers"
+  waf_check "Sucuri" "x-sucuri-id|x-sucuri-cache" "headers"
+  waf_check "Fastly" "x-fastly-request-id" "headers"
+  waf_check "Varnish" "x-varnish|via:.*varnish" "headers"
+  waf_check "DDoS-Guard" "ddos-guard" "headers"
+  waf_check "StackPath" "x-sp-" "headers"
+  waf_check "Imperva" "incap_ses_|visid_incap_" "cookies"
+  waf_check "F5 BIG-IP" "bigipserver" "cookies"
+  waf_check "Barracuda" "barra_counter_session" "cookies"
+  
+  [[ -z "$WAF_FOUND" ]] && print_text "  No WAF/proxy detected"
+fi
+
+# --- SECTION: DNS SECURITY ---
+if should_run "dns-security"; then
+  print_header "DNS Security"
+  
+  # DNSSEC
+  DNSSEC_OUT=$(dig +dnssec +short "$DOMAIN" 2>/dev/null || true)
+  if echo "$DNSSEC_OUT" | grep -q "RRSIG"; then
+    print_ok "DNSSEC: enabled"
+    echo "dns_security.dnssec=true" >> "$TMP_DATA"
+  else
+    print_warn "DNSSEC: not enabled"
+    echo "dns_security.dnssec=false" >> "$TMP_DATA"
+  fi
+  
+  # DMARC
+  DMARC_RAW=$(dig +short +time="$TIMEOUT" TXT "_dmarc.$DOMAIN" 2>/dev/null | tr -d '"' || true)
+  if [[ -n "$DMARC_RAW" ]]; then
+    DMARC_POLICY=$(echo "$DMARC_RAW" | grep -ioE 'p=[a-z]+' | head -1 | sed 's/p=//i')
+    case "$DMARC_POLICY" in
+      reject) print_ok "DMARC: p=reject (strict)" ;;
+      quarantine) print_ok "DMARC: p=quarantine" ;;
+      none) print_warn "DMARC: p=none (monitor only)" ;;
+      *) print_kv "DMARC" "$DMARC_RAW" ;;
+    esac
+    echo "dns_security.dmarc_policy=$DMARC_POLICY" >> "$TMP_DATA"
+    echo "dns_security.dmarc_raw=$DMARC_RAW" >> "$TMP_DATA"
+  else
+    print_warn "DMARC: not configured"
+  fi
+  
+  # SPF (from existing TXT records)
+  SPF_RAW=$(echo "$TXT_REC" | tr -d '"' | grep -i "v=spf1" | head -1 || true)
+  if [[ -n "$SPF_RAW" ]]; then
+    SPF_QUAL=$(echo "$SPF_RAW" | grep -ioE '[-~+?]all' | tail -1 || true)
+    case "$SPF_QUAL" in
+      -all) print_ok "SPF: -all (hard fail)" ;;
+      "~all") print_kv "SPF" "~all (soft fail)" ;;
+      "+all") print_warn "SPF: +all (permissive!)" ;;
+      "?all") print_kv "SPF" "?all (neutral)" ;;
+      *) print_kv "SPF" "$SPF_RAW" ;;
+    esac
+    echo "dns_security.spf_qualifier=$SPF_QUAL" >> "$TMP_DATA"
+    echo "dns_security.spf_raw=$SPF_RAW" >> "$TMP_DATA"
+  else
+    print_warn "SPF: not configured"
+  fi
+  
+  # BIMI
+  BIMI_RAW=$(dig +short +time="$TIMEOUT" TXT "default._bimi.$DOMAIN" 2>/dev/null | tr -d '"' || true)
+  if [[ -n "$BIMI_RAW" ]]; then
+    print_ok "BIMI: configured"
+    echo "dns_security.bimi=true" >> "$TMP_DATA"
+  else
+    print_kv "BIMI" "not configured"
+    echo "dns_security.bimi=false" >> "$TMP_DATA"
+  fi
+  
+  # MTA-STS
+  MTA_STS_RAW=$(dig +short +time="$TIMEOUT" TXT "_mta-sts.$DOMAIN" 2>/dev/null | tr -d '"' || true)
+  if [[ -n "$MTA_STS_RAW" ]]; then
+    print_ok "MTA-STS: configured"
+    echo "dns_security.mta_sts=true" >> "$TMP_DATA"
+  else
+    print_kv "MTA-STS" "not configured"
+    echo "dns_security.mta_sts=false" >> "$TMP_DATA"
+  fi
+fi
+
+# --- SECTION: WELL-KNOWN FILES ---
+if should_run "well-known"; then
+  print_header "Well-Known Files"
+  
+  check_well_known() {
+    local path="$1"
+    local label="$2"
+    local expect_type="$3"  # text/plain, application/json, any
+    local json_key="$4"
+    
+    local full_url="${URL}${path}"
+    local resp
+    resp=$(curl -sI --max-time 5 -A "$USER_AGENT" "$full_url" 2>/dev/null || true)
+    local code=$(echo "$resp" | grep -iE '^HTTP/' | tail -1 | awk '{print $2}')
+    local ctype=$(echo "$resp" | grep -i '^content-type:' | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' | cut -d';' -f1 | tr -d ' ')
+    
+    if [[ "$code" == "200" ]]; then
+      # Soft-404 check
+      if [[ "$expect_type" != "any" ]] && echo "$ctype" | grep -qi "text/html"; then
+        print_kv "$label" "not found (soft-404)"
+        echo "well_known.${json_key}=false" >> "$TMP_DATA"
+        return
+      fi
+      print_ok "$label: found"
+      echo "well_known.${json_key}=true" >> "$TMP_DATA"
+      
+      # Fetch security.txt content
+      if [[ "$json_key" == "security_txt" ]]; then
+        local content
+        content=$(curl -sL --max-time 5 -A "$USER_AGENT" "$full_url" 2>/dev/null | head -10 || true)
+        local contact=$(echo "$content" | grep -i "^Contact:" | head -1 | sed 's/^[^:]*: *//i')
+        [[ -n "$contact" ]] && print_indent "Contact: $contact" && echo "well_known.security_txt_contact=$contact" >> "$TMP_DATA"
+      fi
+    else
+      print_kv "$label" "not found"
+      echo "well_known.${json_key}=false" >> "$TMP_DATA"
+    fi
+  }
+  
+  check_well_known "/.well-known/security.txt" "security.txt" "text/plain" "security_txt"
+  check_well_known "/security.txt" "security.txt (root)" "text/plain" "security_txt_root"
+  check_well_known "/.well-known/change-password" "change-password" "text/plain" "change_password"
+  check_well_known "/.well-known/openid-configuration" "openid-configuration" "application/json" "openid_configuration"
+  check_well_known "/humans.txt" "humans.txt" "text/plain" "humans_txt"
+  check_well_known "/ads.txt" "ads.txt" "text/plain" "ads_txt"
+  check_well_known "/.well-known/apple-app-site-association" "apple-app-site-association" "application/json" "apple_app_site_association"
+  check_well_known "/.well-known/assetlinks.json" "assetlinks.json" "application/json" "assetlinks_json"
+fi
+
+# --- SECTION: CDN ANALYSIS ---
+if should_run "cdn-analysis"; then
+  print_header "Content Delivery Analysis"
+  
+  # Cache headers
+  CF_CACHE=$(grep -i "^CF-Cache-Status:" "$TMP_HEADERS" 2>/dev/null | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' || true)
+  X_CACHE=$(grep -i "^X-Cache:" "$TMP_HEADERS" 2>/dev/null | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' || true)
+  CACHE_CTRL=$(grep -i "^Cache-Control:" "$TMP_HEADERS" 2>/dev/null | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' || true)
+  AGE_HDR=$(grep -i "^Age:" "$TMP_HEADERS" 2>/dev/null | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' || true)
+  ETAG_HDR=$(grep -i "^ETag:" "$TMP_HEADERS" 2>/dev/null | tail -1 || true)
+  
+  CACHE_STATUS=""
+  CACHE_PROV=""
+  if [[ -n "$CF_CACHE" ]]; then
+    CACHE_STATUS="$CF_CACHE"
+    CACHE_PROV="Cloudflare"
+  elif [[ -n "$X_CACHE" ]]; then
+    CACHE_STATUS="$X_CACHE"
+    CACHE_PROV="CDN"
+  fi
+  
+  [[ -n "$CACHE_STATUS" ]] && print_kv "Cache Status" "${CACHE_STATUS}${CACHE_PROV:+ ($CACHE_PROV)}"
+  [[ -n "$CACHE_CTRL" ]] && print_kv "Cache-Control" "$CACHE_CTRL"
+  [[ -n "$AGE_HDR" ]] && print_kv "Age" "${AGE_HDR}s"
+  [[ -n "$ETAG_HDR" ]] && print_kv "ETag" "present"
+  
+  # Image analysis from HTML
+  if [[ -f "$TMP_HTML" ]]; then
+    IMG_TOTAL=$(grep -ioE '<img[[:space:]]' "$TMP_HTML" | wc -l | tr -d ' ')
+    IMG_LAZY=$(grep -ioE 'loading="lazy"' "$TMP_HTML" | wc -l | tr -d ' ')
+    IMG_WEBP=$(grep -ioE '\.webp' "$TMP_HTML" | wc -l | tr -d ' ')
+    IMG_AVIF=$(grep -ioE '\.avif' "$TMP_HTML" | wc -l | tr -d ' ')
+    PICTURE_EL=$(grep -ioE '<picture' "$TMP_HTML" | wc -l | tr -d ' ')
+    
+    print_kv "Images" "${IMG_TOTAL} total, ${IMG_LAZY} lazy-loaded, ${IMG_WEBP} WebP, ${IMG_AVIF} AVIF"
+    print_kv "Responsive" "${PICTURE_EL} <picture> elements"
+  fi
+  
+  echo "cdn_analysis.cache_status=$CACHE_STATUS" >> "$TMP_DATA"
+  echo "cdn_analysis.cache_provider=$CACHE_PROV" >> "$TMP_DATA"
+  echo "cdn_analysis.cache_control=$CACHE_CTRL" >> "$TMP_DATA"
+  [[ -n "$AGE_HDR" ]] && echo "cdn_analysis.age_seconds=$AGE_HDR" >> "$TMP_DATA"
+  [[ -n "$ETAG_HDR" ]] && echo "cdn_analysis.etag=true" >> "$TMP_DATA"
+  echo "cdn_analysis.images_total=${IMG_TOTAL:-0}" >> "$TMP_DATA"
+  echo "cdn_analysis.images_lazy=${IMG_LAZY:-0}" >> "$TMP_DATA"
+  echo "cdn_analysis.images_webp=${IMG_WEBP:-0}" >> "$TMP_DATA"
+  echo "cdn_analysis.images_avif=${IMG_AVIF:-0}" >> "$TMP_DATA"
+  echo "cdn_analysis.picture_elements=${PICTURE_EL:-0}" >> "$TMP_DATA"
+fi
+
+# --- SECTION: ACCESSIBILITY ---
+if should_run "a11y"; then
+  print_header "Accessibility Quick Check"
+  
+  if [[ -f "$TMP_HTML" ]]; then
+    FLAT_A11Y=$(tr '\n\r' ' ' < "$TMP_HTML" | sed 's/  */ /g')
+    
+    # Language
+    A_LANG=$(echo "$FLAT_A11Y" | grep -ioE '<html[^>]*lang="[^"]*"' | grep -ioE 'lang="[^"]*"' | sed 's/lang="//;s/"//' | head -1)
+    if [[ -n "$A_LANG" ]]; then
+      print_ok "Language: $A_LANG"
+    else
+      print_warn "Language: missing <html lang>"
+    fi
+    echo "accessibility.lang=$A_LANG" >> "$TMP_DATA"
+    
+    # Title
+    if [[ -n "$P_TITLE" ]]; then
+      print_ok "Page title: present"
+      echo "accessibility.has_title=true" >> "$TMP_DATA"
+    else
+      print_warn "Page title: missing"
+      echo "accessibility.has_title=false" >> "$TMP_DATA"
+    fi
+    
+    # Heading counts
+    H1_CT=$(grep -ioE '<h1[> ]' "$TMP_HTML" | wc -l | tr -d ' ')
+    H2_CT=$(grep -ioE '<h2[> ]' "$TMP_HTML" | wc -l | tr -d ' ')
+    H3_CT=$(grep -ioE '<h3[> ]' "$TMP_HTML" | wc -l | tr -d ' ')
+    if [[ $H1_CT -eq 1 ]]; then
+      print_ok "Heading: ${H1_CT}x <h1>, ${H2_CT}x <h2>, ${H3_CT}x <h3>"
+    elif [[ $H1_CT -eq 0 ]]; then
+      print_warn "Heading: no <h1> found"
+    else
+      print_warn "Heading: ${H1_CT}x <h1> (should be 1)"
+    fi
+    echo "accessibility.h1_count=$H1_CT" >> "$TMP_DATA"
+    
+    # Images missing alt
+    IMG_ALL=$(grep -ioE '<img[[:space:]][^>]*>' "$TMP_HTML" | wc -l | tr -d ' ')
+    IMG_WITH_ALT=$(grep -ioE '<img[[:space:]][^>]*alt=' "$TMP_HTML" | wc -l | tr -d ' ')
+    IMG_NO_ALT=$((IMG_ALL - IMG_WITH_ALT))
+    if [[ $IMG_NO_ALT -eq 0 ]] && [[ $IMG_ALL -gt 0 ]]; then
+      print_ok "Images: all ${IMG_ALL} have alt text"
+    elif [[ $IMG_ALL -eq 0 ]]; then
+      print_text "  Images: none found"
+    else
+      print_warn "Images: ${IMG_NO_ALT} of ${IMG_ALL} missing alt text"
+    fi
+    echo "accessibility.images_total=$IMG_ALL" >> "$TMP_DATA"
+    echo "accessibility.images_missing_alt=$IMG_NO_ALT" >> "$TMP_DATA"
+    
+    # Landmarks
+    LANDMARKS=""
+    grep -qiE '<main[> ]|role="main"' "$TMP_HTML" 2>/dev/null && LANDMARKS="${LANDMARKS}main "
+    grep -qiE '<nav[> ]|role="navigation"' "$TMP_HTML" 2>/dev/null && LANDMARKS="${LANDMARKS}nav "
+    grep -qiE '<header[> ]|role="banner"' "$TMP_HTML" 2>/dev/null && LANDMARKS="${LANDMARKS}header "
+    grep -qiE '<footer[> ]|role="contentinfo"' "$TMP_HTML" 2>/dev/null && LANDMARKS="${LANDMARKS}footer "
+    if [[ -n "$LANDMARKS" ]]; then
+      print_ok "Landmarks: $(echo $LANDMARKS | sed 's/ $//')"
+    else
+      print_warn "Landmarks: none detected"
+    fi
+    for lm in $LANDMARKS; do echo "accessibility.landmarks+=$lm" >> "$TMP_DATA"; done
+    
+    # Skip nav
+    if grep -qiE '<a[^>]*href="#(main|content|skip)"' "$TMP_HTML" 2>/dev/null; then
+      print_ok "Skip nav: detected"
+      echo "accessibility.skip_nav=true" >> "$TMP_DATA"
+    else
+      print_warn "Skip nav: not detected"
+      echo "accessibility.skip_nav=false" >> "$TMP_DATA"
+    fi
+    
+    # Focus suppression
+    if grep -qiE 'outline:[[:space:]]*none|outline:[[:space:]]*0[^.]' "$TMP_HTML" 2>/dev/null; then
+      print_warn "Focus: outline suppressed in CSS"
+      echo "accessibility.focus_suppressed=true" >> "$TMP_DATA"
+    else
+      echo "accessibility.focus_suppressed=false" >> "$TMP_DATA"
+    fi
+    
+    print_text "  Note: Color contrast not checked (requires rendering)"
+  fi
+fi
+
+# --- SECTION: SUBDOMAINS (deep) ---
+if should_run "subdomains"; then
+  print_header "Subdomain Discovery (crt.sh)"
+  
+  CRT_RAW=$(curl -s "https://crt.sh/?q=%25.${DOMAIN}&output=json" --max-time 30 2>/dev/null | head -c 500000 || true)
+  
+  # Verify it's JSON (starts with [)
+  CRT_FIRST=$(echo "$CRT_RAW" | head -c 1)
+  if [[ "$CRT_FIRST" == "[" ]] && [[ -n "$CRT_RAW" ]]; then
+    SUBDOMAINS=$(echo "$CRT_RAW" | python3 -c '
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    subs = set()
+    for entry in data:
+        for name in entry.get("name_value", "").split("\n"):
+            name = name.strip().lstrip("*.")
+            if name: subs.add(name)
+    for s in sorted(subs)[:50]:
+        print(s)
+except: pass
+' 2>/dev/null || true)
+    
+    SUB_CT=$(echo "$SUBDOMAINS" | grep -c "." || echo "0")
+    print_kv "Source" "crt.sh (Certificate Transparency)"
+    print_kv "Found" "${SUB_CT} unique subdomains"
+    
+    echo "$SUBDOMAINS" | head -50 | while read -r sub; do
+      [[ -n "$sub" ]] && print_indent "$sub" && echo "subdomains.list+=$sub" >> "$TMP_DATA"
+    done
+    echo "subdomains.count=$SUB_CT" >> "$TMP_DATA"
+    echo "subdomains.source=crt.sh" >> "$TMP_DATA"
+  else
+    print_text "  crt.sh unavailable or returned error"
+  fi
+fi
+
+# --- SECTION: JS VERSIONS (deep) ---
+if should_run "js-versions"; then
+  print_header "JavaScript Version Detection"
+  
+  VER_FOUND=0
+  
+  # Check generator meta tag for versions
+  if [[ -n "$P_GEN" ]]; then
+    print_ok "Generator: $P_GEN"
+    echo "versions.generator=$P_GEN" >> "$TMP_DATA"
+    VER_FOUND=1
+  fi
+  
+  # Check CDN URLs for version patterns (vue@3.4.21, bootstrap@5.3.2, jquery-3.7.1)
+  if [[ -f /tmp/sp-scripts-$$ ]] || [[ -f "$TMP_HTML" ]]; then
+    grep -ioE '(jquery|vue|react|angular|bootstrap|lodash|moment)[-@][0-9]+\.[0-9]+[^/"]*' "$TMP_HTML" 2>/dev/null | sort -u | head -10 | while read -r ver_match; do
+      lib=$(echo "$ver_match" | sed -E 's/[-@].*//')
+      version=$(echo "$ver_match" | sed -E 's/^[^-@]*[-@]//')
+      print_ok "$lib: $version (from URL)"
+      echo "versions.${lib}=${version}" >> "$TMP_DATA"
+      VER_FOUND=1
+    done
+    
+    # Download first 2000 bytes of up to 5 external JS files
+    grep -ioE '<script [^>]*src="[^"]*"' "$TMP_HTML" 2>/dev/null | sed -E 's/.*src="([^"]*)".*/\1/' | head -5 | while read -r js_url; do
+      [[ -z "$js_url" ]] && continue
+      # Make absolute
+      case "$js_url" in
+        http*) ;; # already absolute
+        //*) js_url="https:${js_url}" ;;
+        /*) js_url="${URL}${js_url}" ;;
+        *) continue ;; # skip relative
+      esac
+      JS_HEAD=$(curl -sL "$js_url" --max-time 5 2>/dev/null | head -c 2000 || true)
+      # Look for version comments
+      JS_VER=$(echo "$JS_HEAD" | grep -ioE '(React|Vue|jQuery|Angular|Svelte|Next) v?[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
+      if [[ -n "$JS_VER" ]]; then
+        print_ok "$JS_VER (from JS file)"
+        lib=$(echo "$JS_VER" | awk '{print $1}')
+        ver=$(echo "$JS_VER" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+        echo "versions.${lib}=${ver}" >> "$TMP_DATA"
+      fi
+    done
+  fi
+  
+  [[ $VER_FOUND -eq 0 ]] && print_text "  No version info detected"
+fi
+
+# --- SECTION: API DISCOVERY (deep) ---
+if should_run "api-discovery"; then
+  print_header "API Endpoint Discovery"
+  
+  API_PATHS="/api /api/v1 /api/v2 /graphql /swagger.json /swagger-ui.html /openapi.json /openapi.yaml /api-docs /docs/api /_api /v1 /v2"
+  
+  for api_path in $API_PATHS; do
+    resp=$(curl -sI --max-time 5 -A "$USER_AGENT" "${URL}${api_path}" 2>/dev/null || true)
+    code=$(echo "$resp" | grep -iE '^HTTP/' | tail -1 | awk '{print $2}')
+    ctype=$(echo "$resp" | grep -i '^content-type:' | tail -1 | sed 's/^[^:]*: *//i' | tr -d '\r' | cut -d';' -f1 | tr -d ' ')
+    
+    if [[ "$code" == "200" ]]; then
+      # Soft-404 check
+      if echo "$ctype" | grep -qi "text/html"; then
+        continue # skip soft-404
+      fi
+      
+      api_type="rest"
+      [[ "$api_path" == *graphql* ]] && api_type="graphql"
+      [[ "$api_path" == *swagger* ]] || [[ "$api_path" == *openapi* ]] && api_type="openapi"
+      
+      print_ok "${api_path}: accessible (${api_type})"
+      echo "api_discovery.endpoints+={\"path\": \"${api_path}\", \"status\": ${code}, \"type\": \"${api_type}\"}" >> "$TMP_DATA"
+      
+      # GraphQL introspection check
+      if [[ "$api_type" == "graphql" ]]; then
+        gql_resp=$(curl -s -X POST "${URL}${api_path}" -H "Content-Type: application/json" -d '{"query":"{__typename}"}' --max-time 5 2>/dev/null || true)
+        if echo "$gql_resp" | grep -q "__typename"; then
+          print_warn "${api_path}: introspection enabled"
+        fi
+      fi
+    fi
+  done
+fi
+
+# --- SECTION: MULTI-PAGE CRAWL (deep) ---
+if should_run "crawl"; then
+  print_header "Multi-Page Crawl"
+  
+  # Get index page tech list for comparison
+  INDEX_TECHS=$(grep "^technologies+=" "$TMP_DATA" | sed 's/^technologies+=//' | sort -u)
+  
+  # Extract internal links
+  INTERNAL_LINKS=$(grep -ioE '<a[^>]*href="(/[^"#]*|https?://'"$DOMAIN"'[^"#]*)"' "$TMP_HTML" 2>/dev/null | \
+    sed -E 's/.*href="([^"]*)".*/\1/' | \
+    grep -vE '\.(js|css|png|jpg|jpeg|svg|gif|webp|pdf|zip|tar|gz|ico|woff|woff2|ttf|eot)$' | \
+    sed -E "s|^https?://${DOMAIN}||" | \
+    grep '^/' | \
+    sort -u | \
+    head -n "$CRAWL_MAX")
+  
+  CRAWL_CT=0
+  ALL_SCRIPTS=0
+  ALL_EXT_DOMAINS=""
+  
+  echo "$INTERNAL_LINKS" | while read -r link; do
+    [[ -z "$link" ]] && continue
+    [[ $CRAWL_CT -ge $CRAWL_MAX ]] && break
+    CRAWL_CT=$((CRAWL_CT + 1))
+    
+    CRAWL_FILE="/tmp/sp-crawl-$$-${CRAWL_CT}.html"
+    sleep 1  # Rate limiting
+    curl -sL --max-time "$TIMEOUT" -A "$USER_AGENT" "${URL}${link}" > "$CRAWL_FILE" 2>/dev/null || true
+    
+    if [[ -s "$CRAWL_FILE" ]]; then
+      # Run tech detection in crawl mode
+      > "$TMP_CRAWL_TECHS"  # clear
+      run_all_tech_checks "crawl" "$CRAWL_FILE"
+      
+      # Find NEW techs
+      if [[ -s "$TMP_CRAWL_TECHS" ]]; then
+        NEW_TECHS=""
+        while read -r tech; do
+          if ! echo "$INDEX_TECHS" | grep -qx "$tech"; then
+            NEW_TECHS="${NEW_TECHS}${tech},"
+          fi
+        done < "$TMP_CRAWL_TECHS"
+        
+        if [[ -n "$NEW_TECHS" ]]; then
+          NEW_TECHS=$(echo "$NEW_TECHS" | sed 's/,$//')
+          print_ok "${link} → ${NEW_TECHS}"
+          echo "crawl_new_techs+={\"path\": \"${link}\", \"techs\": [\"$(echo "$NEW_TECHS" | sed 's/,/", "/g')\"]}" >> "$TMP_DATA"
+        fi
+      fi
+      
+      # Count scripts
+      PG_SCRIPTS=$(grep -ioE '<script[[:space:]]' "$CRAWL_FILE" 2>/dev/null | wc -l | tr -d ' ')
+      ALL_SCRIPTS=$((ALL_SCRIPTS + PG_SCRIPTS))
+      
+      rm -f "$CRAWL_FILE"
+    fi
+  done
+  
+  LINK_CT=$(echo "$INTERNAL_LINKS" | grep -c "." || echo "0")
+  print_kv "Pages crawled" "${LINK_CT} / ${CRAWL_MAX} max"
+  echo "crawl.pages_crawled=$LINK_CT" >> "$TMP_DATA"
+fi
+
+# --- SECTION: SUMMARY ---
+# Always prints to terminal, even with --quiet
+{
+  END_TIME=$(date +%s)
+  ELAPSED=$((END_TIME - START_TIME))
+  
+  # Determine level name for display
+  case "$LEVEL" in
+    quick|q) LEVEL_DISPLAY="quick" ;;
+    standard|s) LEVEL_DISPLAY="standard" ;;
+    deep|d) LEVEL_DISPLAY="deep" ;;
+    *) LEVEL_DISPLAY="$LEVEL" ;;
+  esac
+  
+  printf "\n%s━━━ Summary (%s scan) ━━━%s\n" "$BOLD" "$LEVEL_DISPLAY" "$NC"
+  printf "\n━━━ Summary (%s scan) ━━━\n" "$LEVEL_DISPLAY" >> "$REPORT"
+  
+  # Domain & IP
+  printf "  %sDomain:%s        %s\n" "$BOLD" "$NC" "$DOMAIN"
+  printf "  Domain:        %s\n" "$DOMAIN" >> "$REPORT"
+  
+  if [[ -n "$IP" ]]; then
+    printf "  %sIP:%s            %s\n" "$BOLD" "$NC" "$IP"
+    printf "  IP:            %s\n" "$IP" >> "$REPORT"
+  fi
+  
+  # Server
+  if [[ -n "$SERVER" ]]; then
+    printf "  %sServer:%s        %s\n" "$BOLD" "$NC" "$SERVER"
+    printf "  Server:        %s\n" "$SERVER" >> "$REPORT"
+  fi
+  
+  # TLS
+  if [[ -n "$TLS_VER" ]]; then
+    printf "  %sTLS:%s           %s\n" "$BOLD" "$NC" "$TLS_VER"
+    printf "  TLS:           %s\n" "$TLS_VER" >> "$REPORT"
+  fi
+  
+  # HTTP Versions
+  HTTP_VER_LIST="1.1"
+  [[ "${H2:-}" == "true" ]] && HTTP_VER_LIST="${HTTP_VER_LIST}, 2"
+  [[ "${H3:-}" == "true" ]] && HTTP_VER_LIST="${HTTP_VER_LIST}, 3"
+  printf "  %sHTTP:%s          %s\n" "$BOLD" "$NC" "$HTTP_VER_LIST"
+  printf "  HTTP:          %s\n" "$HTTP_VER_LIST" >> "$REPORT"
+  
+  # Technologies
+  TECH_LIST=$(grep "^technologies+=" "$TMP_DATA" 2>/dev/null | sed 's/^technologies+=//' | tr '\n' ',' | sed 's/,$//')
+  if [[ -n "$TECH_LIST" ]]; then
+    printf "  %sTech:%s          %s\n" "$BOLD" "$NC" "$TECH_LIST"
+    printf "  Tech:          %s\n" "$TECH_LIST" >> "$REPORT"
+  fi
+  
+  # TTFB
+  if [[ -n "${TTFB_MS:-}" ]]; then
+    printf "  %sTTFB:%s          %sms\n" "$BOLD" "$NC" "$TTFB_MS"
+    printf "  TTFB:          %sms\n" "$TTFB_MS" >> "$REPORT"
+  fi
+  
+  # Files
+  printf "\n  %sReport:%s %s\n" "$BOLD" "$NC" "$REPORT"
+  printf "\n  Report: %s\n" "$REPORT" >> "$REPORT"
+  if [[ $JSON_OUTPUT -eq 1 ]]; then
+    printf "  %sJSON:%s   %s\n" "$BOLD" "$NC" "$JSON_FILE"
+    printf "  JSON:   %s\n" "$JSON_FILE" >> "$REPORT"
+  fi
+  printf "  %sTime:%s   %ss\n" "$BOLD" "$NC" "$ELAPSED"
+  printf "  Time:   %ss\n" "$ELAPSED" >> "$REPORT"
+}
+
+echo "scan_level=$LEVEL_DISPLAY" >> "$TMP_DATA"
+echo "scan_time_seconds=$ELAPSED" >> "$TMP_DATA"
+
 # --- JSON GENERATION ---
 if [[ $JSON_OUTPUT -eq 1 ]]; then
   python3 -c '
@@ -728,7 +1506,19 @@ data = {
     "external_domains": [],
     "inline_markers": [],
     "hosting": {},
-    "robots_txt": {}
+    "robots_txt": {},
+    "cookies": [],
+    "http_versions": {},
+    "performance": {},
+    "waf": [],
+    "dns_security": {},
+    "well_known": {},
+    "cdn_analysis": {},
+    "accessibility": {"landmarks": []},
+    "subdomains": {"list": []},
+    "versions": {},
+    "api_discovery": {"endpoints": []},
+    "crawl_new_techs": []
 }
 
 redirects_temp = {"url": [], "status": []}
@@ -766,15 +1556,45 @@ try:
                 if last_key not in curr:
                     curr[last_key] = []
                 if isinstance(curr[last_key], list):
-                    curr[last_key].append(val)
+                    # Try to parse JSON objects
+                    if val.startswith("{"):
+                        try:
+                            curr[last_key].append(json.loads(val))
+                        except:
+                            curr[last_key].append(val)
+                    else:
+                        curr[last_key].append(val)
             else:
                 if val.lower() == "true": val = True
                 elif val.lower() == "false": val = False
-                elif val.isdigit(): val = int(val)
+                else:
+                    try: val = int(val)
+                    except ValueError:
+                        try: val = float(val)
+                        except ValueError: pass
                 curr[last_key] = val
 
     for u, s in zip(redirects_temp["url"], redirects_temp["status"]):
-        data["redirect_chain"].append({"url": u, "status": int(s)})
+        try: s = int(s)
+        except: pass
+        data["redirect_chain"].append({"url": u, "status": s})
+    
+    # Build crawl.new_technologies from flat array
+    if data.get("crawl_new_techs"):
+        nt = {}
+        for entry in data["crawl_new_techs"]:
+            if isinstance(entry, dict):
+                nt[entry.get("path", "")] = entry.get("techs", [])
+        data["crawl"] = data.get("crawl", {})
+        data["crawl"]["new_technologies"] = nt
+        del data["crawl_new_techs"]
+    else:
+        del data["crawl_new_techs"]
+    
+    # Remove empty sections
+    to_remove = [k for k, v in data.items() if v in ([], {}, "", None)]
+    for k in to_remove:
+        del data[k]
         
     with open(sys.argv[2], "w") as f:
         json.dump(data, f, indent=2)
@@ -784,11 +1604,5 @@ except Exception as e:
 fi
 
 # Cleanup
-rm -f "$TMP_DATA" "$TMP_HTML" "$TMP_HEADERS"
-
-if [[ $QUIET -eq 0 ]]; then
-  echo -e "\n${BOLD}Report saved to:${NC} $REPORT"
-  if [[ $JSON_OUTPUT -eq 1 ]]; then
-    echo -e "${BOLD}JSON saved to:${NC} $JSON_FILE"
-  fi
-fi
+rm -f "$TMP_DATA" "$TMP_HTML" "$TMP_HEADERS" "$TMP_COOKIES" "$TMP_CRAWL_TECHS"
+rm -f /tmp/sp-crawl-$$-*.html /tmp/sp-scripts-$$ /tmp/sp-styles-$$

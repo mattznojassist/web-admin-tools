@@ -1,6 +1,6 @@
 # Site Profiler v2 — Specification
 
-**Version:** 2.1  
+**Version:** 2.2  
 **Date:** 2026-04-02  
 **Location:** `Projects/web-admin-tools/site-profiler/site-profile.sh`  
 **Builds on:** SPEC.md v1.2 — read that spec FIRST for all v1 implementation details (ANSI handling, output helpers, JSON temp file format with `KEY=value` / `LISTNAME+=value`, portability rules, error handling). This spec only covers what's new/changed in v2.
@@ -85,6 +85,8 @@ Everything from standard, plus expensive/network-heavy checks.
 - `--level quick --sections cookies,dns` → ONLY cookies and dns (override)
 - `--sections dns,tech` → same as v1 (no level, just those sections + dependencies)
 
+**Dependency resolution timing:** Dependencies are resolved AFTER applying additive sections. So `--level quick --sections +crawl` adds crawl, then resolves crawl's dependencies (`page`, `tech`, `robots`), adding any that aren't already in quick. Final set = quick sections + crawl + page + tech + robots (page was already in quick, so no duplication).
+
 ---
 
 ## 3. New CLI Options
@@ -106,11 +108,11 @@ All v1 flags remain unchanged: `--json`, `--output`, `--quiet`, `--sections`, `-
 
 Capture and analyze all cookies set during page load.
 
-**Tool:** Two sources combined:
-1. `curl -sL -c <cookiefile> --max-time $TIMEOUT -A "$USER_AGENT" "$URL"` — Netscape cookie jar file gives: name, domain, path, expiry, value. Does NOT include Secure/HttpOnly/SameSite flags.
+**Tool:** Two sources combined — NO extra HTTP request needed:
+1. Add `-c "$TMP_COOKIES"` to the existing page-fetch `curl` command (the one that writes `$TMP_HTML`). This writes a Netscape cookie jar file alongside the page HTML. Gives: name, domain, path, expiry, value. Does NOT include Secure/HttpOnly/SameSite flags.
 2. Parse `Set-Cookie` headers from `$TMP_HEADERS` (already captured in headers section) — gives the security flags.
 
-**Match cookies between sources by name+domain.**
+**Match cookies between sources by name+domain.** The cookie jar file is the definitive list of cookies received. The `Set-Cookie` headers provide security flag details.
 
 **Extract and display:**
 - Cookie name, domain, path, value (truncated to 40 chars)
@@ -184,6 +186,8 @@ ALPN=$(echo | openssl s_client -alpn h2,http/1.1 -connect "$DOMAIN:443" -servern
   "http3_source": "alt-svc"
 }
 ```
+
+**Q&A Clarification:** If HTTP/3 is advertised via `Alt-Svc` but curl can't verify (no `--http3` support), set `"http3": true` with `"http3_source": "alt-svc"`. The server IS advertising HTTP/3 capability. If curl CAN verify, set `"http3_source": "curl"`. If neither Alt-Svc nor curl confirms, set `"http3": false` and omit `http3_source`.
 
 ### 4.3 Response Performance Metrics (`perf`) — Standard
 
@@ -624,8 +628,16 @@ Follow internal links to discover tech that only loads on specific pages.
    - **Skip:** relative paths without leading `/` (too complex to resolve portably), anchor links (`#`), `mailto:`, `tel:`, `javascript:`, static assets (`.js`, `.css`, `.png`, `.jpg`, `.svg`, `.pdf`, `.zip`)
 3. Deduplicate and take first `--crawl-max` entries (alphabetical order — do NOT use `shuf` or `sort -R`, neither is portable to macOS)
 4. Fetch up to `--crawl-max` pages (default 10), following up to `--crawl-depth` link hops (default 3)
-5. For each page: save to `$TMPDIR/sp-crawl-$$-N.html`, run the same `check_tech` function against it, collect scripts, note any NEW technologies not found on the index page
+5. For each page: save to `$TMPDIR/sp-crawl-$$-N.html`, run tech detection against it, collect scripts, note any NEW technologies not found on the index page
 6. Track which techs were already found on the index page. Only report genuinely new discoveries per subpage.
+
+**`check_tech` refactoring:** Add an optional mode parameter to `check_tech`. When called with `mode=crawl`:
+- Run silently (no `print_ok` / `print_text` calls)
+- Don't write to `$TMP_DATA`
+- Instead, append found tech names to a temp file (`$TMPDIR/sp-crawl-techs-$$`)
+- The crawl section reads that file, diffs against the index page techs, and reports only new ones
+
+When called without a mode (or `mode=normal`), existing v1 behavior is preserved.
 
 **Display:**
 ```
@@ -675,7 +687,7 @@ Additions to the v1 dependency table:
 | `cookies` | *(none)* — does its own curl | standard |
 | `http-version` | *(none)* | standard |
 | `perf` | *(none)* — does its own curl | standard |
-| `waf` | `headers`, `cookies` (optional) | standard |
+| `waf` | `headers`; `cookies` is **soft dependency** — if cookies ran, also check cookie-based WAF signatures; if not, skip cookie checks silently | standard |
 | `dns-security` | `dns` (for SPF from TXT) | standard |
 | `well-known` | *(none)* | standard |
 | `cdn-analysis` | `headers`, `page` | standard |
@@ -711,6 +723,23 @@ The v2 JSON adds these root-level keys to the v1 schema:
 
 Each section only appears in the JSON if it was run (based on level/sections).
 
+### 6.1 JSON Encoding for Complex Objects (Q&A Clarification)
+
+The v1 `$TMP_DATA` format (`KEY=value` / `LISTNAME+=value`) can't natively represent arrays of objects. Here's the approach for v2:
+
+**For arrays of objects** (cookies, api_discovery.endpoints): Write each object as a JSON-encoded string on the `+=` line:
+```
+cookies+={"name": "_ga", "domain": ".example.com", "secure": true, "httponly": false, "samesite": "Lax", "category": "tracking", "persistent": true, "expires": "2028-04-01"}
+```
+
+**Update the Python parser:** When a `+=` value starts with `{`, try `json.loads()` on it before appending. If it parses as JSON, append the parsed object (not the string). If it doesn't parse, append as a plain string (existing behavior).
+
+**For `crawl.new_technologies`** (path-keyed map): Don't use dot-delimited keys (paths contain dots). Instead, write as a flat array of objects:
+```
+crawl_new_techs+={"path": "/checkout", "techs": ["Stripe"]}
+```
+The Python script assembles these into the final `crawl.new_technologies` dict.
+
 ---
 
 ## 7. Execution Order
@@ -743,7 +772,7 @@ Sections run in this order (optimized for data dependencies):
 24. `js-versions` (deep)
 25. `api-discovery` (deep)
 26. `crawl` (deep)
-27. **Summary** (always last)
+27. **Summary** (always last — **always prints to terminal**, even when `--quiet` is set. This is the "quiet mode" output: suppress all sections, show only the summary.)
 
 ---
 
@@ -810,4 +839,4 @@ Extend v1 test matrix with new sections:
 
 ---
 
-_Spec v2.1 — Reviewed and amended. 12 issues fixed from self-review. Ready for implementation._
+_Spec v2.2 — All 7 Codex Q&A questions addressed. Ready for implementation._
