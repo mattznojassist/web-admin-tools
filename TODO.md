@@ -1,0 +1,6 @@
+# TODO
+
+- [x] Initialize project structure
+- [x] Client Check: comprehensive client/network diagnostic webapp (error capture, resources, Web Vitals, URL check, report export, download)
+- [ ] Optional: PDF export for reports (stub in place)
+- [ ] Optional: Lighthouse integration (stub in place)

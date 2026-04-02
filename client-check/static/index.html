@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Client Check</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1>Client Check</h1>
+        <p class="subtitle">Static client-side diagnostics</p>
+      </div>
+      <div class="actions">
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="copyTextBtn" type="button">Copy as text</button>
+        <button id="copyJsonBtn" type="button">Copy JSON</button>
+      </div>
+    </header>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+
+    <section class="url-check-panel">
+      <h2>URL to check</h2>
+      <p class="report-subtitle">Enter the page or API URL that is failing; run diagnostics to include server-side DNS, TLS, and HTTP checks in the report.</p>
+      <div class="url-check-row">
+        <input id="problemUrlInput" type="url" class="url-input" placeholder="https://example.com/" aria-label="URL to check" />
+        <button id="checkUrlBtn" type="button">Check this URL</button>
+      </div>
+      <p id="urlCheckStatus" class="url-check-status" aria-live="polite"></p>
+    </section>
+
+    <section class="report-panel">
+      <div class="report-header">
+        <div>
+          <h2>Reporting &amp; export</h2>
+          <p class="report-subtitle">Send the current client snapshot to the backend for a unified, ticket-ready report.</p>
+        </div>
+        <div class="report-actions">
+          <label class="checkbox-label"><input id="includeErrorsCheckbox" type="checkbox" /> Include console/error log in report</label>
+          <button id="prepareReportBtn" type="button">Prepare Report (JSON/Text)</button>
+          <button id="copyReportTextBtn" type="button">Copy report text</button>
+          <button id="downloadTxtBtn" type="button">Download as .txt</button>
+          <button id="downloadJsonBtn" type="button">Download as .json</button>
+        </div>
+      </div>
+      <textarea id="reportText" class="report-text" readonly placeholder="Report text from the backend will appear here. If the backend is offline, you'll see an error but the rest of the page still works."></textarea>
+      <p class="report-hint">Backend base: same origin by default. Set <code>window.CLIENT_CHECK_API_BASE_URL</code> before loading this page to point at a remote server.</p>
+    </section>
+
+    <div id="data-container" class="sections"></div>
+  </main>
+
+  <script src="check.js"></script>
+</body>
+</html>
