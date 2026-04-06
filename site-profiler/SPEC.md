@@ -527,4 +527,4 @@ Projects/web-admin-tools/site-profiler/
 
 ---
 
-_Spec v1.2 — Q&A round complete. All 7 Codex questions addressed. Ready for implementation._
+_Spec v1.2 — Historical v1 spec. Q&A resolved and implementation completed in `site-profile.sh`; retained as an archive alongside the v2 spec._

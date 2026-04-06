@@ -839,4 +839,4 @@ Extend v1 test matrix with new sections:
 
 ---
 
-_Spec v2.2 — All 7 Codex Q&A questions addressed. Ready for implementation._
+_Spec v2.2 — All 7 implementation Q&A items resolved. Implementation completed in `site-profile.sh` and re-verified on Apr 6, 2026._
