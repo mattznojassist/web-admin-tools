@@ -1,0 +1,88 @@
+{
+  "dns": {
+    "a": [
+      "104.18.27.120",
+      "104.18.26.120"
+    ],
+    "aaaa": [
+      "2606:4700::6812:1a78",
+      "2606:4700::6812:1b78"
+    ],
+    "cname": [],
+    "mx": [
+      "0 ."
+    ],
+    "txt": [
+      "\"_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9\"",
+      "\"v=spf1 -all\""
+    ],
+    "ns": [
+      "elliott.ns.cloudflare.com.",
+      "hera.ns.cloudflare.com."
+    ]
+  },
+  "whois": {
+    "nameservers": []
+  },
+  "http": {
+    "headers": {
+      "date": "Mon, 06 Apr 2026 14:48:18 GMT",
+      "content_type": "text/html",
+      "server": "cloudflare",
+      "last_modified": "Tue, 24 Mar 2026 22:07:32 GMT",
+      "allow": "GET, HEAD",
+      "accept_ranges": "bytes",
+      "age": 8150,
+      "cf_cache_status": "HIT",
+      "cf_ray": "9e8197bd9a4041bf-ATL"
+    },
+    "status_code": 200,
+    "server": "cloudflare",
+    "powered_by": "",
+    "via": ""
+  },
+  "tls": {
+    "san": [
+      "*.example.com",
+      "example.com"
+    ],
+    "version": "TLSv1.3",
+    "subject": "CN=example.com",
+    "issuer": "C=US, O=CLOUDFLARE, INC., CN=Cloudflare TLS Issuing ECC CA 1",
+    "not_before": "Apr  2 21:18:57 2026 GMT",
+    "not_after": "Jul  1 21:24:46 2026 GMT"
+  },
+  "page": {
+    "title": "Example Domain",
+    "description": "",
+    "generator": "",
+    "viewport": "width=device-width, initial-scale=1",
+    "og_type": "",
+    "og_image": ""
+  },
+  "technologies": [
+    "Cloudflare"
+  ],
+  "hosting": {
+    "ip": "104.18.27.120",
+    "reverse_dns": "",
+    "organization": "Cloudflare, Inc. (CLOUD14)",
+    "asn": "",
+    "netname": "CLOUDFLARENET",
+    "country": "US"
+  },
+  "accessibility": {
+    "landmarks": []
+  },
+  "subdomains": {
+    "list": []
+  },
+  "api_discovery": {
+    "endpoints": []
+  },
+  "url": "https://example.com",
+  "domain": "example.com",
+  "timestamp": "2026-04-06T14:48:18Z",
+  "scan_level": "quick",
+  "scan_time_seconds": 1
+}

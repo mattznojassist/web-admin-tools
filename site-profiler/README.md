@@ -166,6 +166,27 @@ Default output path pattern:
 - text: `/tmp/site-profile-<domain>-<timestamp>.txt`
 - json: `/tmp/site-profile-<domain>-<timestamp>.json`
 
+## Fixtures and Validation
+
+This repo now includes:
+- **checked-in example fixtures** under `fixtures/example.com/` and `fixtures/github.com/`
+- a lightweight validation harness: `scripts/test-site-profiler.sh`
+
+Examples:
+
+```bash
+# Offline/fixture validation only
+bash scripts/test-site-profiler.sh
+
+# Fixture validation + lightweight live checks
+bash scripts/test-site-profiler.sh --live
+```
+
+The live mode intentionally stays small and currently uses `example.com` to verify:
+- quick scans
+- additive `--sections +cookies,http-version`
+- JSON shape / key-field presence
+
 ## Notes
 
 - Bare domains are normalized automatically.
@@ -181,4 +202,7 @@ Default output path pattern:
 - [QUESTIONS-v2.md](QUESTIONS-v2.md) — resolved v2 implementation Q&A archive
 - [RESEARCH.md](RESEARCH.md) — tool research and references
 - [TODO.md](TODO.md) — current cleanup / follow-up status
+- [fixtures/example.com/](fixtures/example.com/) — minimal sample outputs
+- [fixtures/github.com/](fixtures/github.com/) — richer cookie / protocol sample outputs
+- [scripts/test-site-profiler.sh](scripts/test-site-profiler.sh) — validation harness
 - [../client-check/](../client-check/) — client-side browser/network diagnostic tool

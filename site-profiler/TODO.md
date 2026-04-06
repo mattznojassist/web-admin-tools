@@ -6,6 +6,6 @@ Core implementation is complete.
 
 ## Optional Follow-up
 
-- [ ] Add a small set of canned example outputs / fixtures for easier regression checks
-- [ ] Decide whether to add a lightweight automated test harness around representative domains or mocked fixtures
-- [ ] Do a final consistency pass between `SPEC.md`, `SPEC-v2.md`, and any help/output examples if the script behavior changes again
+- [ ] Expand fixtures beyond `example.com` if we want richer representative outputs
+- [ ] Add more live-check coverage for deep-mode sections if network-heavy validation becomes worthwhile
+- [ ] Do future consistency passes between `SPEC.md`, `SPEC-v2.md`, and help/output examples if behavior changes again

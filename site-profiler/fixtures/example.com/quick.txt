@@ -1,0 +1,64 @@
+
+━━━ DNS Records ━━━
+  A: 104.18.27.120,104.18.26.120
+  AAAA: 2606:4700::6812:1a78,2606:4700::6812:1b78
+  CNAME: (none)
+  MX: 0 .
+  TXT: "_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9","v=spf1 -all"
+  NS: elliott.ns.cloudflare.com.,hera.ns.cloudflare.com.
+
+━━━ HTTP Response Headers ━━━
+  Status Code: 200
+  Server: cloudflare
+
+━━━ Security Headers ━━━
+  ⚠ Strict-Transport-Security: MISSING
+  ⚠ Content-Security-Policy: MISSING
+  ⚠ X-Content-Type-Options: MISSING
+  ⚠ X-Frame-Options: MISSING
+  ⚠ X-XSS-Protection: MISSING
+  ⚠ Referrer-Policy: MISSING
+  ⚠ Permissions-Policy: MISSING
+  ⚠ Cross-Origin-Opener-Policy: MISSING
+  ⚠ Cross-Origin-Resource-Policy: MISSING
+
+━━━ SSL/TLS Certificate ━━━
+  Version: TLSv1.3
+  Subject: CN=example.com
+  Issuer: C=US, O=CLOUDFLARE, INC., CN=Cloudflare TLS Issuing ECC CA 1
+  Valid From: Apr  2 21:18:57 2026 GMT
+  Valid To: Jul  1 21:24:46 2026 GMT
+  Subject Alt Names: (none)
+    *.example.com
+    example.com
+
+━━━ Page Content Analysis ━━━
+  Title: Example Domain
+  Description: (none)
+  Generator: (none)
+  Viewport: width=device-width, initial-scale=1
+  OG Type: (none)
+  OG Image: (none)
+
+━━━ Technology Fingerprints ━━━
+  ✓ Cloudflare
+
+━━━ Hosting Info ━━━
+  IP: 104.18.27.120
+  Reverse DNS: (none)
+  Organization: Cloudflare, Inc. (CLOUD14)
+  ASN: (none)
+  NetName: CLOUDFLARENET
+  Country: US
+
+━━━ Summary (quick scan) ━━━
+  Domain:        example.com
+  IP:            104.18.27.120
+  Server:        cloudflare
+  TLS:           TLSv1.3
+  HTTP:          1.1
+  Tech:          Cloudflare
+
+  Report: /var/folders/fx/xnl3r6gx2fd7wh341_vqrk380000gn/T/tmp.FR18bocXGh/site-profile-example.com-20260406-144818.txt
+  JSON:   /var/folders/fx/xnl3r6gx2fd7wh341_vqrk380000gn/T/tmp.FR18bocXGh/site-profile-example.com-20260406-144818.json
+  Time:   1s
