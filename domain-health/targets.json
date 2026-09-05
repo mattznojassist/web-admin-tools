@@ -1,0 +1,88 @@
+{
+  "domain": "mattz.cc",
+  "tls_warn_days": 21,
+  "inventory": {
+    "required_proxied_hosts": [
+      "cannabis.mattz.cc",
+      "games.mattz.cc",
+      "hashhymn.mattz.cc",
+      "mattz.cc",
+      "openclaw.mattz.cc",
+      "queens-cached.mattz.cc",
+      "queens.mattz.cc",
+      "recipes.mattz.cc",
+      "tango.mattz.cc",
+      "tech-support.mattz.cc",
+      "web-tech-support.mattz.cc"
+    ],
+    "known_issue_hosts": [
+      "jellyfin.mattz.cc"
+    ],
+    "worker_routes": [
+      {
+        "pattern": "mattz.cc/",
+        "script": "mattz-private-supplements"
+      },
+      {
+        "pattern": "mattz.cc/p/supplements*",
+        "script": "mattz-private-supplements"
+      },
+      {
+        "pattern": "mattz.cc/supplements*",
+        "script": "mattz-private-supplements"
+      }
+    ]
+  },
+  "targets": [
+    {
+      "name": "Bare apex root",
+      "url": "https://mattz.cc/",
+      "https_status": [200],
+      "body_equals": "Hello",
+      "required_headers": {
+        "content-type": "^text/plain"
+      }
+    },
+    {
+      "name": "Supplements index",
+      "url": "https://mattz.cc/supplements",
+      "https_status": [200],
+      "required_headers": {
+        "content-security-policy": "default-src",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "permissions-policy": ".+"
+      }
+    },
+    {
+      "name": "Supplements detail route",
+      "url": "https://mattz.cc/supplements/omega-3-fish-oil",
+      "https_status": [200]
+    },
+    {
+      "name": "Private supplements Access boundary",
+      "url": "https://mattz.cc/p/supplements",
+      "https_status": [302]
+    },
+    { "name": "Cannabis", "url": "https://cannabis.mattz.cc/", "https_status": [200] },
+    { "name": "Games", "url": "https://games.mattz.cc/", "https_status": [200] },
+    { "name": "Hash Hymn", "url": "https://hashhymn.mattz.cc/", "https_status": [200] },
+    { "name": "OpenClaw", "url": "https://openclaw.mattz.cc/", "https_status": [200] },
+    { "name": "Queens cached", "url": "https://queens-cached.mattz.cc/", "https_status": [200] },
+    { "name": "Queens", "url": "https://queens.mattz.cc/", "https_status": [200] },
+    { "name": "Recipes", "url": "https://recipes.mattz.cc/", "https_status": [200] },
+    { "name": "Tango", "url": "https://tango.mattz.cc/", "https_status": [200] },
+    { "name": "Tech support", "url": "https://tech-support.mattz.cc/", "https_status": [200] },
+    { "name": "Web tech support", "url": "https://web-tech-support.mattz.cc/", "https_status": [200] }
+  ],
+  "known_issues": [
+    {
+      "name": "Jellyfin public tunnel",
+      "url": "https://jellyfin.mattz.cc/",
+      "https_status": [530],
+      "body_contains": "1033",
+      "note": "Local Jellyfin is healthy, but the public Cloudflare Tunnel is unavailable."
+    }
+  ]
+}

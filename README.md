@@ -8,6 +8,8 @@ Project for web administration tools and scripts.
 
 - **Site Profiler** (`site-profiler/`): Comprehensive website profiling script that chains DNS, WHOIS, HTTP headers, security headers, SSL/TLS, content analysis, technology fingerprinting (35+ patterns), external service detection, and hosting intelligence into a single report. Optional WhatWeb and Nmap integration. See [site-profiler/README.md](site-profiler/README.md).
 
+- **mattz.cc Domain Health** (`domain-health/`): Read-only production checks for Cloudflare inventory drift, exact HTTP-to-HTTPS redirects, HTTPS status/content, TLS expiry, Access behavior, and key security headers. It runs twice daily with failure/change-only Telegram alerts. See [domain-health/README.md](domain-health/README.md).
+
 ## Important Files
 - `README.md`: This file
 - `TODO.md`: Task tracking
