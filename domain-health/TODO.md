@@ -10,8 +10,8 @@
 - [x] Replace the apex `522` with an exact plain-text `Hello` Worker route.
 - [x] Delete the malformed orphan dashboard DNS record after Matt's explicit approval.
 - [x] Schedule twice-daily failure/change-only Telegram monitoring.
+- [x] Restore `jellyfin.mattz.cc` through a persistent, Jellyfin-only Cloudflare Tunnel connector.
 
 ## Next
 
-- [ ] Confirm whether `jellyfin.mattz.cc` should use Cloudflare Tunnel or remain retired in favor of Tailscale access.
 - [ ] Re-evaluate DNSSEC and HSTS only after the domain inventory is clean.

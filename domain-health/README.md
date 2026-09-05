@@ -34,12 +34,20 @@ Exit status is `0` when all required checks pass. Known, documented problems are
 
 ## Current known issues
 
-- `jellyfin.mattz.cc` reaches Cloudflare but its named tunnel is unavailable (`1033`), while Jellyfin itself remains healthy locally.
+None.
 
 The prior apex `522` is resolved by an exact Worker route that returns plain text `Hello`. The malformed orphan dashboard DNS record was deleted on 2026-09-04 after explicit approval.
 
-The Jellyfin condition remains visible as a warning pending an explicit access-path decision. It is not treated as a healthy endpoint.
+The Jellyfin Cloudflare Tunnel was restored on 2026-09-04 with a persistent launchd connector. Its ingress is limited to Jellyfin, and both the public redirect and `/health` endpoint are required monitor checks.
+
+### Jellyfin connector
+
+- LaunchAgent: `~/Library/LaunchAgents/com.mattznojassist.cloudflared-jellyfin.plist`
+- Tunnel config: `~/.cloudflared/config.yml`
+- Ingress: `jellyfin.mattz.cc` → `http://127.0.0.1:8096`, followed by a `404` catch-all
+- Logs: `~/Library/Logs/cloudflared-jellyfin.out.log` and `~/Library/Logs/cloudflared-jellyfin.err.log`
+- Persistence was proved with a controlled connector termination: launchd assigned a new PID and public `/health` returned `Healthy` after restart.
 
 ## Schedule and alerts
 
-The OpenClaw job `mattz-domain-health` runs at **9:00 AM and 9:00 PM America/New_York**. It sends Matt a Telegram alert only when a required check fails or a known condition changes unexpectedly. Clean runs and the unchanged known Jellyfin warning remain silent.
+The OpenClaw job `mattz-domain-health` runs at **9:00 AM and 9:00 PM America/New_York**. It sends Matt a Telegram alert only when a required check fails or a known condition changes unexpectedly. Clean runs remain silent.

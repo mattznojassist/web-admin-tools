@@ -6,6 +6,7 @@
       "cannabis.mattz.cc",
       "games.mattz.cc",
       "hashhymn.mattz.cc",
+      "jellyfin.mattz.cc",
       "mattz.cc",
       "openclaw.mattz.cc",
       "queens-cached.mattz.cc",
@@ -15,9 +16,7 @@
       "tech-support.mattz.cc",
       "web-tech-support.mattz.cc"
     ],
-    "known_issue_hosts": [
-      "jellyfin.mattz.cc"
-    ],
+    "known_issue_hosts": [],
     "worker_routes": [
       {
         "pattern": "mattz.cc/",
@@ -68,6 +67,16 @@
     { "name": "Cannabis", "url": "https://cannabis.mattz.cc/", "https_status": [200] },
     { "name": "Games", "url": "https://games.mattz.cc/", "https_status": [200] },
     { "name": "Hash Hymn", "url": "https://hashhymn.mattz.cc/", "https_status": [200] },
+    { "name": "Jellyfin", "url": "https://jellyfin.mattz.cc/", "https_status": [302] },
+    {
+      "name": "Jellyfin health",
+      "url": "https://jellyfin.mattz.cc/health",
+      "https_status": [200],
+      "body_equals": "Healthy",
+      "required_headers": {
+        "content-type": "^text/plain"
+      }
+    },
     { "name": "OpenClaw", "url": "https://openclaw.mattz.cc/", "https_status": [200] },
     { "name": "Queens cached", "url": "https://queens-cached.mattz.cc/", "https_status": [200] },
     { "name": "Queens", "url": "https://queens.mattz.cc/", "https_status": [200] },
@@ -76,13 +85,5 @@
     { "name": "Tech support", "url": "https://tech-support.mattz.cc/", "https_status": [200] },
     { "name": "Web tech support", "url": "https://web-tech-support.mattz.cc/", "https_status": [200] }
   ],
-  "known_issues": [
-    {
-      "name": "Jellyfin public tunnel",
-      "url": "https://jellyfin.mattz.cc/",
-      "https_status": [530],
-      "body_contains": "1033",
-      "note": "Local Jellyfin is healthy, but the public Cloudflare Tunnel is unavailable."
-    }
-  ]
+  "known_issues": []
 }
