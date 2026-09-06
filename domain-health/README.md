@@ -51,3 +51,5 @@ The Jellyfin Cloudflare Tunnel was restored on 2026-09-04 with a persistent laun
 ## Schedule and alerts
 
 The OpenClaw job `mattz-domain-health` runs at **9:00 AM and 9:00 PM America/New_York**. It sends Matt a Telegram alert only when a required check fails or a known condition changes unexpectedly. Clean runs remain silent.
+
+The approved proxied-host inventory includes `scalloping.mattz.cc`, which is also checked for a successful HTTPS response.
