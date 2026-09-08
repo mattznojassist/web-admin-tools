@@ -5,6 +5,7 @@ require "json"
 require "net/http"
 require "openssl"
 require "optparse"
+require "resolv"
 require "socket"
 require "time"
 require "timeout"
@@ -51,6 +52,10 @@ class DomainHealth
   def validate_config
     raise "config.domain is required" unless @config["domain"].is_a?(String)
     raise "config.targets must be an array" unless @config["targets"].is_a?(Array)
+    if @config["registered_domains"]
+      raise "config.registered_domains must be an array" unless @config["registered_domains"].is_a?(Array)
+      raise "config.zone_domains must be an array" unless @config["zone_domains"].is_a?(Array)
+    end
 
     (@config.fetch("targets") + @config.fetch("known_issues", [])).each do |target|
       raise "target name is required" unless target["name"].is_a?(String)
@@ -64,6 +69,8 @@ class DomainHealth
   end
 
   def check_inventory
+    return check_multi_zone_inventory if @inventory.key?("zones")
+
     records = @inventory.fetch("web_dns")
     routes = @inventory.fetch("worker_routes")
     proxied_hosts = records.select { |record| record["proxied"] }.map { |record| record.fetch("name") }.uniq.sort
@@ -92,11 +99,104 @@ class DomainHealth
     add("FAIL", "Cloudflare inventory", "invalid inventory data: #{e.message}")
   end
 
+  def check_multi_zone_inventory
+    check_registrations
+
+    zones = @inventory.fetch("zones")
+    zones_by_name = zones.to_h { |zone| [zone.fetch("name"), zone] }
+    expected_zone_names = @config.fetch("zone_domains").sort
+    actual_zone_names = zones_by_name.keys.sort
+
+    missing_zones = expected_zone_names - actual_zone_names
+    unexpected_zones = actual_zone_names - expected_zone_names
+    add(missing_zones.empty? ? "PASS" : "FAIL", "Cloudflare zones", missing_zones.empty? ? "all expected DNS zones are present" : "missing zones: #{missing_zones.join(', ')}")
+    add(unexpected_zones.empty? ? "PASS" : "FAIL", "Cloudflare zones", unexpected_zones.empty? ? "no unexpected DNS zones" : "unexpected zones: #{unexpected_zones.join(', ')}")
+
+    @config.fetch("inventory").fetch("zones").each do |zone_config|
+      name = zone_config.fetch("name")
+      zone = zones_by_name[name]
+      next unless zone
+
+      if zone["status"] == "active" && zone["paused"] == false
+        add("PASS", name, "Cloudflare zone is active and not paused")
+      else
+        add("FAIL", name, "Cloudflare zone status is #{zone['status'].inspect}; paused=#{zone['paused'].inspect}")
+      end
+
+      records = zone.fetch("web_dns")
+      all_web_hosts = records.map { |record| record.fetch("name") }.uniq.sort
+      proxied_hosts = records.select { |record| record["proxied"] }.map { |record| record.fetch("name") }.uniq.sort
+      required_web_hosts = zone_config.fetch("required_web_hosts", []).sort
+      required_proxied_hosts = zone_config.fetch("required_proxied_hosts", []).sort
+      known_proxied_hosts = zone_config.fetch("known_issue_hosts", []).sort
+      expected_proxied_hosts = (required_proxied_hosts + known_proxied_hosts).uniq.sort
+
+      missing_web = required_web_hosts - all_web_hosts
+      missing_proxied = required_proxied_hosts - proxied_hosts
+      unexpected_proxied = proxied_hosts - expected_proxied_hosts
+
+      add(missing_web.empty? ? "PASS" : "FAIL", "#{name} DNS inventory", missing_web.empty? ? "all required web hosts are present" : "missing web hosts: #{missing_web.join(', ')}")
+      add(missing_proxied.empty? ? "PASS" : "FAIL", "#{name} DNS inventory", missing_proxied.empty? ? "all required proxied hosts are present" : "missing proxied hosts: #{missing_proxied.join(', ')}")
+      add(unexpected_proxied.empty? ? "PASS" : "FAIL", "#{name} DNS inventory", unexpected_proxied.empty? ? "no unexpected proxied web hosts" : "unexpected proxied hosts: #{unexpected_proxied.join(', ')}")
+
+      actual_routes = zone.fetch("worker_routes").map { |route| [route.fetch("pattern"), route["script"]] }.sort
+      expected_routes = zone_config.fetch("worker_routes", []).map { |route| [route.fetch("pattern"), route["script"]] }.sort
+      add(actual_routes == expected_routes ? "PASS" : "FAIL", "#{name} Worker routes", actual_routes == expected_routes ? "routes match the approved manifest" : "route inventory differs from the approved manifest")
+    end
+  rescue KeyError, TypeError => e
+    add("FAIL", "Cloudflare inventory", "invalid multi-zone inventory data: #{e.message}")
+  end
+
+  def check_registrations
+    registrations = @inventory.fetch("registrations")
+    registrations_by_name = registrations.to_h { |domain| [domain.fetch("name"), domain] }
+    expected = @config.fetch("registered_domains").sort
+    actual = registrations_by_name.keys.sort
+
+    missing = expected - actual
+    unexpected = actual - expected
+    add(missing.empty? ? "PASS" : "FAIL", "Domain registrations", missing.empty? ? "all expected registered domains are present" : "missing registrations: #{missing.join(', ')}")
+    add(unexpected.empty? ? "PASS" : "FAIL", "Domain registrations", unexpected.empty? ? "no unexpected registered domains" : "new registrations require review: #{unexpected.join(', ')}")
+
+    warn_days = @config.fetch("registration_warn_days", 60).to_i
+    expected.each do |name|
+      domain = registrations_by_name[name]
+      next unless domain
+
+      expires_at = Time.parse(domain.fetch("expires_at"))
+      days = ((expires_at - Time.now) / 86_400).floor
+      add(days >= warn_days ? "PASS" : "FAIL", name, "registration valid for #{days} more days")
+      add(domain["auto_renew"] == true ? "PASS" : "FAIL", name, domain["auto_renew"] == true ? "registrar auto-renew is enabled" : "registrar auto-renew is disabled")
+      add(domain["locked"] == true ? "PASS" : "FAIL", name, domain["locked"] == true ? "registrar lock is enabled" : "registrar lock is disabled")
+      check_nameservers(name)
+    rescue ArgumentError, KeyError, TypeError => e
+      add("FAIL", name, "invalid registrar expiration data: #{e.message}")
+    end
+  end
+
+  def check_nameservers(name)
+    nameservers = []
+    Timeout.timeout(@timeout_seconds) do
+      Resolv::DNS.open do |dns|
+        nameservers = dns.getresources(name, Resolv::DNS::Resource::IN::NS).map { |record| record.name.to_s.downcase }.uniq.sort
+      end
+    end
+
+    if nameservers.size >= 2
+      add("PASS", name, "#{nameservers.size} authoritative nameservers resolve")
+    else
+      add("FAIL", name, "fewer than two authoritative nameservers resolve")
+    end
+  rescue StandardError => e
+    add("FAIL", name, "nameserver lookup failed: #{e.class}: #{e.message}")
+  end
+
   def check_target(target, known_issue:)
     name = target.fetch("name")
     https_uri = URI.parse(target.fetch("url"))
 
-    check_http_upgrade(name, https_uri) if target.fetch("http_upgrade", true)
+    http_upgrade = target.fetch("http_upgrade", true)
+    check_http_upgrade(name, https_uri, target, known_issue: http_upgrade == "known_issue") unless http_upgrade == false
 
     response, error = request(https_uri)
     if error
@@ -120,6 +220,13 @@ class DomainHealth
       add("PASS", name, "HTTPS returned expected status #{status}")
     else
       add("FAIL", name, "HTTPS returned #{status}; expected #{expected_statuses.join(' or ')}")
+    end
+
+    if target.key?("https_redirect_url")
+      location = response["location"]
+      resolved = location && URI.join(https_uri.to_s, location).to_s
+      expected = target.fetch("https_redirect_url")
+      add(resolved == expected ? "PASS" : "FAIL", name, resolved == expected ? "HTTPS redirects to the approved URL" : "HTTPS redirect target differs: #{resolved || '(missing Location)'}")
     end
 
     if target.key?("body_equals")
@@ -163,11 +270,26 @@ class DomainHealth
     end
   end
 
-  def check_http_upgrade(name, https_uri)
+  def check_http_upgrade(name, https_uri, target, known_issue: false)
     http_uri = URI.parse(https_uri.to_s.sub(/\Ahttps:/, "http:"))
     response, error = request(http_uri)
     if error
       add("FAIL", name, "HTTP upgrade check failed: #{error.class}: #{error.message}")
+      return
+    end
+
+
+    if known_issue
+      if [301, 308].include?(response.code.to_i)
+        location = response["location"]
+        resolved = location && URI.join(http_uri.to_s, location).to_s
+        expected = target.fetch("http_redirect_url", https_uri.to_s)
+        add(resolved == expected ? "INFO" : "FAIL", name, resolved == expected ? "known HTTP issue may be resolved: permanent HTTPS redirect is active" : "known HTTP issue changed: redirect target is #{resolved || '(missing Location)'}")
+      elsif Array(target.fetch("known_http_status", [200])).map(&:to_i).include?(response.code.to_i)
+        add("WARN", name, "known issue unchanged: HTTP remains available with status #{response.code}")
+      else
+        add("FAIL", name, "known HTTP issue changed unexpectedly: status #{response.code}")
+      end
       return
     end
 
@@ -178,7 +300,8 @@ class DomainHealth
 
     location = response["location"]
     resolved = location && URI.join(http_uri.to_s, location).to_s
-    if resolved == https_uri.to_s
+    expected = target.fetch("http_redirect_url", https_uri.to_s)
+    if resolved == expected
       add("PASS", name, "HTTP permanently redirects to the exact HTTPS URL")
     else
       add("FAIL", name, "HTTP redirect target differs: #{resolved || '(missing Location)'}")

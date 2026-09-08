@@ -1,0 +1,197 @@
+{
+  "domain": "registered domains",
+  "tls_warn_days": 21,
+  "registration_warn_days": 60,
+  "registered_domains": [
+    "hashbot.ai",
+    "iah2027.com",
+    "mattz.cc",
+    "mattznoj.com",
+    "mattznoj.me",
+    "mattznojassist.com",
+    "notoe.org",
+    "o2h3.cc",
+    "o2h3.org",
+    "on-on.ai",
+    "znoj.net"
+  ],
+  "zone_domains": [
+    "hashbot.ai",
+    "mattz.cc",
+    "mattznoj.com",
+    "mattznoj.me",
+    "mattznojassist.com",
+    "notoe.org",
+    "o2h3.cc",
+    "o2h3.org",
+    "on-on.ai",
+    "znoj.net"
+  ],
+  "inventory": {
+    "zones": [
+      {
+        "name": "hashbot.ai",
+        "required_web_hosts": ["hashbot.ai", "www.hashbot.ai"],
+        "required_proxied_hosts": ["hashbot.ai", "www.hashbot.ai"],
+        "worker_routes": []
+      },
+      {
+        "name": "mattz.cc",
+        "required_web_hosts": [
+          "cannabis.mattz.cc",
+          "games.mattz.cc",
+          "hashhymn.mattz.cc",
+          "jellyfin.mattz.cc",
+          "mattz.cc",
+          "openclaw.mattz.cc",
+          "queens-cached.mattz.cc",
+          "queens.mattz.cc",
+          "recipes.mattz.cc",
+          "scalloping.mattz.cc",
+          "tango.mattz.cc",
+          "tech-support.mattz.cc",
+          "web-tech-support.mattz.cc"
+        ],
+        "required_proxied_hosts": [
+          "cannabis.mattz.cc",
+          "games.mattz.cc",
+          "hashhymn.mattz.cc",
+          "jellyfin.mattz.cc",
+          "mattz.cc",
+          "openclaw.mattz.cc",
+          "queens-cached.mattz.cc",
+          "queens.mattz.cc",
+          "recipes.mattz.cc",
+          "scalloping.mattz.cc",
+          "tango.mattz.cc",
+          "tech-support.mattz.cc",
+          "web-tech-support.mattz.cc"
+        ],
+        "worker_routes": [
+          { "pattern": "mattz.cc/", "script": "mattz-private-supplements" },
+          { "pattern": "mattz.cc/p/supplements*", "script": "mattz-private-supplements" },
+          { "pattern": "mattz.cc/supplements*", "script": "mattz-private-supplements" }
+        ]
+      },
+      { "name": "mattznoj.com", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
+      { "name": "mattznoj.me", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
+      {
+        "name": "mattznojassist.com",
+        "required_web_hosts": ["mattznojassist.com"],
+        "required_proxied_hosts": ["mattznojassist.com"],
+        "worker_routes": []
+      },
+      { "name": "notoe.org", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
+      {
+        "name": "o2h3.cc",
+        "required_web_hosts": ["o2h3.cc", "www.o2h3.cc"],
+        "required_proxied_hosts": ["o2h3.cc"],
+        "worker_routes": []
+      },
+      {
+        "name": "o2h3.org",
+        "required_web_hosts": ["o2h3.org", "www.o2h3.org"],
+        "required_proxied_hosts": ["o2h3.org"],
+        "worker_routes": []
+      },
+      {
+        "name": "on-on.ai",
+        "required_web_hosts": [
+          "hashbot-next.on-on.ai",
+          "hashbot.on-on.ai",
+          "hashbot2.on-on.ai",
+          "iah2027v2.on-on.ai",
+          "lepercum.on-on.ai"
+        ],
+        "required_proxied_hosts": [
+          "hashbot-next.on-on.ai",
+          "hashbot.on-on.ai",
+          "hashbot2.on-on.ai",
+          "iah2027v2.on-on.ai",
+          "lepercum.on-on.ai"
+        ],
+        "worker_routes": []
+      },
+      {
+        "name": "znoj.net",
+        "required_web_hosts": ["tree.znoj.net"],
+        "required_proxied_hosts": ["tree.znoj.net"],
+        "worker_routes": []
+      }
+    ]
+  },
+  "targets": [
+    {
+      "name": "Bare mattz.cc apex root",
+      "url": "https://mattz.cc/",
+      "https_status": [200],
+      "body_equals": "Hello",
+      "required_headers": { "content-type": "^text/plain" }
+    },
+    {
+      "name": "Supplements index",
+      "url": "https://mattz.cc/supplements",
+      "https_status": [200],
+      "required_headers": {
+        "content-security-policy": "default-src",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+        "permissions-policy": ".+"
+      }
+    },
+    { "name": "Supplements detail route", "url": "https://mattz.cc/supplements/omega-3-fish-oil", "https_status": [200] },
+    { "name": "Private supplements Access boundary", "url": "https://mattz.cc/p/supplements", "https_status": [302] },
+    { "name": "Cannabis", "url": "https://cannabis.mattz.cc/", "https_status": [200] },
+    { "name": "Games", "url": "https://games.mattz.cc/", "https_status": [200] },
+    { "name": "Hash Hymn", "url": "https://hashhymn.mattz.cc/", "https_status": [200] },
+    { "name": "Jellyfin", "url": "https://jellyfin.mattz.cc/", "https_status": [302] },
+    {
+      "name": "Jellyfin health",
+      "url": "https://jellyfin.mattz.cc/health",
+      "https_status": [200],
+      "body_equals": "Healthy",
+      "required_headers": { "content-type": "^text/plain" }
+    },
+    { "name": "OpenClaw", "url": "https://openclaw.mattz.cc/", "https_status": [200] },
+    { "name": "Queens cached", "url": "https://queens-cached.mattz.cc/", "https_status": [200] },
+    { "name": "Queens", "url": "https://queens.mattz.cc/", "https_status": [200] },
+    { "name": "Recipes", "url": "https://recipes.mattz.cc/", "https_status": [200] },
+    { "name": "Scalloping", "url": "https://scalloping.mattz.cc/", "https_status": [200] },
+    { "name": "Tango", "url": "https://tango.mattz.cc/", "https_status": [200] },
+    { "name": "Tech support", "url": "https://tech-support.mattz.cc/", "https_status": [200] },
+    { "name": "Web tech support", "url": "https://web-tech-support.mattz.cc/", "https_status": [200] },
+    { "name": "Hashbot", "url": "https://hashbot.ai/", "https_status": [200] },
+    { "name": "Hashbot www", "url": "https://www.hashbot.ai/", "https_status": [200] },
+    { "name": "Matt Znoj Assist", "url": "https://mattznojassist.com/", "https_status": [200] },
+    {
+      "name": "O2H3 .cc apex",
+      "url": "https://o2h3.cc/",
+      "https_status": [301],
+      "http_redirect_url": "https://www.o2h3.cc/",
+      "https_redirect_url": "https://www.o2h3.cc/"
+    },
+    { "name": "O2H3 .cc www", "url": "https://www.o2h3.cc/", "https_status": [200] },
+    {
+      "name": "O2H3 .org apex",
+      "url": "https://o2h3.org/",
+      "https_status": [301],
+      "http_redirect_url": "https://www.o2h3.org/",
+      "https_redirect_url": "https://www.o2h3.org/"
+    },
+    { "name": "O2H3 .org www", "url": "https://www.o2h3.org/", "https_status": [200] },
+    {
+      "name": "Hashbot Next staging",
+      "url": "https://hashbot-next.on-on.ai/",
+      "https_status": [200],
+      "http_upgrade": "known_issue",
+      "known_http_status": [200]
+    },
+    { "name": "Hashbot production", "url": "https://hashbot.on-on.ai/", "https_status": [200] },
+    { "name": "Hashbot 2", "url": "https://hashbot2.on-on.ai/", "https_status": [200] },
+    { "name": "IAH 2027 v2", "url": "https://iah2027v2.on-on.ai/", "https_status": [200] },
+    { "name": "Lepercum", "url": "https://lepercum.on-on.ai/", "https_status": [200] },
+    { "name": "Znoj family tree", "url": "https://tree.znoj.net/", "https_status": [200] }
+  ],
+  "known_issues": []
+}
