@@ -11,6 +11,7 @@
 
 ## Production (requires approval)
 
+- [x] Document the proposed production architecture and deployment handoff in `RESUME.md`.
 - [ ] Approve the final prototype.
 - [ ] Approve the production manual-run bridge architecture.
 - [ ] Feed scheduled monitor results into the dashboard's 90-day history store.
