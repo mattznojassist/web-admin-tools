@@ -12,6 +12,8 @@
 ## Production (requires approval)
 
 - [x] Document the proposed production architecture and deployment handoff in `RESUME.md`.
+- [x] Document the post-prototype efficiency and reliability review in `IMPROVEMENTS.md`.
+- [ ] Complete the Priority 0 hardening items in `IMPROVEMENTS.md`.
 - [ ] Approve the final prototype.
 - [ ] Approve the production manual-run bridge architecture.
 - [ ] Feed scheduled monitor results into the dashboard's 90-day history store.

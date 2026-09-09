@@ -18,6 +18,7 @@ The server binds to loopback only. **Run all now** and **Recheck domain** invoke
 
 - `SPEC.md` — confirmed product and interaction decisions
 - `RESUME.md` — production deployment handoff, approval gates, verification, and rollback plan
+- `IMPROVEMENTS.md` — prioritized efficiency, reliability, security, and maintainability backlog
 - `server.mjs` — loopback-only local server and manual-run API
 - `lib/transform.mjs` — sanitized monitor-output transformation
 - `public/` — dependency-free HTML, CSS, and JavaScript

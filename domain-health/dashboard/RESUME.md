@@ -29,7 +29,7 @@ Resume the production deployment of the private domain-health dashboard at `http
 - Automatic light/dark mode with a manual override.
 - Status and recheck controls only; no remediation or infrastructure mutation controls.
 
-See `SPEC.md`, `CONTRACT.md`, and `QA.md` for the full product, API, and verification contracts.
+See `SPEC.md`, `CONTRACT.md`, and `QA.md` for the full product, API, and verification contracts. See `IMPROVEMENTS.md` for the prioritized post-prototype hardening backlog that should be reviewed before production implementation.
 
 ## Recommended production architecture
 
