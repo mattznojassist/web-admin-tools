@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="referrer" content="no-referrer">
+    <title>Domain Health</title>
+    <link rel="icon" href="/p/domains/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/p/domains/styles.css">
+    <script src="/p/domains/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to dashboard</a>
+    <div class="app-shell">
+      <header class="site-header">
+        <div>
+          <p class="eyebrow">Private dashboard</p>
+          <a class="brand" href="/p/domains" aria-label="Domain Health portfolio">Domain Health</a>
+        </div>
+        <button class="theme-toggle button button--quiet" id="theme-toggle" type="button" aria-label="Theme: automatic">
+          <span aria-hidden="true" id="theme-icon">◐</span>
+          <span id="theme-label">Auto</span>
+        </button>
+      </header>
+
+      <main id="main-content" tabindex="-1">
+        <div id="app" aria-busy="true">
+          <section class="state-panel" aria-labelledby="loading-title">
+            <div class="spinner" aria-hidden="true"></div>
+            <div>
+              <h1 id="loading-title">Loading domain health</h1>
+              <p>Fetching the latest sanitized monitor results.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <span>Private monitoring view</span>
+        <span id="generated-at"></span>
+      </footer>
+    </div>
+    <div class="sr-only" id="live-region" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
