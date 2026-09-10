@@ -8,11 +8,11 @@ Preserve the efficiency, reliability, security, and maintainability improvements
 
 ## Verified baseline
 
-- The deterministic monitor currently produces 195 results across 11 registered domains and 30 configured web targets.
-- Review-time result: 194 passes, one known warning, and zero failures.
-- Direct deterministic execution took approximately 16–24 seconds across two review runs; network latency accounts for much of the variation.
+- The deterministic monitor currently produces 196 results across 11 registered domains and 30 configured web targets.
+- Latest deployment-time result: 195 passes, one known warning, and zero failures.
+- Direct deterministic execution takes approximately 25–32 seconds with the hardened Cloudflare inventory path; network latency accounts for much of the variation.
 - The most recent scheduled OpenClaw agent turn took approximately 39 seconds.
-- The dashboard test suite passes 26/26 tests in approximately 0.1 seconds.
+- The dashboard test suite passes 37/37 tests in approximately 0.1 seconds.
 - Existing deterministic components already perform the checks:
   - `../cloudflare-zone-inventory.rb` collects a sanitized Cloudflare/registrar inventory.
   - `../check-domain-health.rb` checks registration, nameservers, HTTP, HTTPS, TLS, redirects, response bodies, headers, and inventory drift.
@@ -115,21 +115,21 @@ Preserve the efficiency, reliability, security, and maintainability improvements
 - Unknown schema versions fail safely and do not corrupt history.
 - Actual `targets-all.json` output is exercised in contract tests.
 
-### 6. Require Worker-to-origin authentication
+### 6. Require an authenticated Tunnel edge
 
-**Problem:** The local prototype's same-origin validation is CSRF defense, not authentication. Production needs defense in depth behind Cloudflare Access.
+**Problem:** The local prototype's same-origin validation is CSRF defense, not authentication. Production needs Cloudflare Access across the entire direct-Tunnel hostname.
 
 **Proposed implementation:**
 
-- Protect the browser route and API with the approved Matt-only Cloudflare Access application.
-- Require a separate Worker-to-origin credential or verified Access assertion at the local origin.
-- Reject missing, invalid, or replayed origin authentication before reading dashboard data or executing a monitor run.
+- Protect the HTML, health, and API routes with the approved Matt-only Cloudflare Access application.
+- Keep the Node service bound to loopback and do not open a router port.
+- Route the hostname only through the existing named Tunnel and preserve its deny-by-default ingress fallback.
 - Keep all credentials in the host's secure credential mechanism and out of Git, URLs, browser code, and logs.
 
 **Acceptance criteria:**
 
-- Direct Tunnel-origin requests cannot read data or trigger mutations without service authentication.
-- Unauthenticated public route and API requests are blocked by Access.
+- Matt-authenticated requests succeed through the Tunnel.
+- Unauthenticated public page and API requests are redirected to or blocked by Access.
 - Authentication failures are logged locally without exposing credential material.
 
 ### 7. Unify scheduled and manual run locking/history
@@ -153,16 +153,16 @@ Preserve the efficiency, reliability, security, and maintainability improvements
 
 ### 8. Close deterministic coverage gaps
 
-- Evaluate registrar `status`, which is collected but not currently checked.
+- Do not require a registrar `status` field unless Cloudflare begins returning and documenting it; the live API currently omits it.
 - Include registrar nameservers in sanitized inventory and compare them with authoritative DNS results instead of checking only that two NS records exist.
-- Verify a protected route redirects specifically to the expected Cloudflare Access boundary rather than accepting any HTTP 302.
+- Verify every protected route redirects specifically to the expected Cloudflare Access boundary rather than accepting any HTTP 302. The supplements boundary now has this check; add the dashboard after deployment.
 - Treat a known issue's resolution as a change/recovery event instead of silently downgrading it to informational output.
 - Strengthen configuration validation for duplicate target names, duplicate domains, invalid status codes, missing zone manifests, unknown keys, and target-to-domain ownership.
-- Paginate registrar-domain API responses rather than assuming one page.
+- Revisit Registrar pagination only if Cloudflare documents endpoint-specific parameters; generic zone pagination currently returns an empty collection.
 
 ### 9. Add production health and diagnostics
 
-- Add separate liveness and readiness endpoints.
+- Keep the implemented liveness and readiness endpoints covered by local and live tests.
 - Readiness should verify configuration, data-directory access, and runner availability without executing external checks.
 - Add structured local logs, rotation, run IDs, duration, retry counts, and sanitized failure categories.
 - Preserve the last known good history/acknowledgement files and report corruption instead of silently treating malformed data as empty.

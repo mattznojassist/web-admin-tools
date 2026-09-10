@@ -1,0 +1,7 @@
+{
+  "timeZone": "America/New_York",
+  "weekdays": ["Mon", "Wed", "Fri"],
+  "hour": 15,
+  "minute": 0,
+  "staleAfterHours": 96
+}

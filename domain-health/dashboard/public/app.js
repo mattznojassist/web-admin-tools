@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const BASE_PATH = "/p/domains";
+  const BASE_PATH = "";
   const CATEGORY_ORDER = ["registration", "dns", "https", "tls", "cloudflare"];
   const STATUS = {
     healthy: { label: "Healthy", icon: "✓" },
@@ -287,6 +287,12 @@
           el("p", { className: "page-intro", text: "Registration, DNS, HTTPS, TLS, and Cloudflare health at a glance." }),
         ]),
       ];
+      if (data.stale) {
+        children.push(el("div", { className: "run-notice", attrs: { role: "alert" } }, [
+          el("span", { text: "!", attrs: { "aria-hidden": "true" } }),
+          el("span", { text: "The last completed check is stale. Run the monitor to refresh domain status." }),
+        ]));
+      }
       const notice = runNotice(data.run);
       if (notice) children.push(notice);
       children.push(portfolioSummary(data));
@@ -540,7 +546,7 @@
 
   function getRoute() {
     const path = window.location.pathname.replace(/\/+$/, "") || "/";
-    if (path === BASE_PATH) return { type: "portfolio" };
+    if (path === "/") return { type: "portfolio" };
     const prefix = `${BASE_PATH}/domain/`;
     if (!path.startsWith(prefix)) return { type: "not-found" };
     let domain;

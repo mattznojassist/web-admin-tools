@@ -218,10 +218,24 @@ export function portfolioFromSnapshots(snapshots, config, run = { active: false,
   const nextRunAt = options.nextRunAt ?? null;
   const latest = [...snapshots].sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0];
   if (!latest) return buildEmptyPortfolio(config, { now, run, nextRunAt });
+  const stale = options.stale === true;
+  const domains = latest.domains.map(publicDomain).sort((a, b) => a.name.localeCompare(b.name));
+  if (stale) {
+    for (const domain of domains) {
+      domain.status = "no-data";
+      domain.issueCount = 0;
+      for (const category of Object.values(domain.categories)) {
+        category.status = "no-data";
+        category.summary = "Last result is stale";
+      }
+    }
+  }
   return {
     generatedAt: now.toISOString(), lastRunAt: latest.checkedAt, nextRunAt, run,
-    overallStatus: latest.overallStatus, counts: latest.counts,
-    domains: latest.domains.map(publicDomain).sort((a, b) => a.name.localeCompare(b.name))
+    stale,
+    overallStatus: stale ? "no-data" : latest.overallStatus,
+    counts: stale ? { healthy: 0, warning: 0, failure: 0, noData: domains.length } : latest.counts,
+    domains
   };
 }
 

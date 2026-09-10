@@ -4,23 +4,24 @@ Last updated: September 9, 2026
 
 ## Purpose
 
-Resume the production deployment of the private domain-health dashboard at `https://mattz.cc/p/domains` without repeating the completed design, implementation, or QA work.
+Resume the production deployment of the private domain-health dashboard at `https://domains.mattz.cc/` without repeating the completed design, implementation, or QA work.
 
 ## Current state
 
 - The local prototype is complete and committed to the private `web-admin-tools` repository.
-- Verified source baseline: commit `074c68d` on `main`.
+- Verified prototype baseline: commit `074c68d`; review newer deployment commits before resuming.
 - The dashboard covers all 11 registered domains and uses real sanitized monitor output.
 - Current verified result: 10 healthy domains, 1 warning, and 0 failures.
 - The known warning is `hashbot-next.on-on.ai` serving HTTP instead of redirecting to HTTPS; HTTPS remains healthy.
-- The automated suite passes 26/26 tests.
+- The automated suite passes 37/37 tests.
 - Browser QA passed at 390px, 768px, and 1200px with no horizontal overflow or undersized controls.
-- Production routes, DNS, Cloudflare Access, tunnels, host services, and secrets have not been changed.
+- Matt selected `domains.mattz.cc` on September 9, 2026, allowing a direct Tunnel deployment without a Worker.
+- DNS, Cloudflare Access, Tunnel ingress, and host LaunchAgents still require installation and live verification.
 
 ## Confirmed product decisions
 
 - Matt-only access through Cloudflare Access.
-- Production path: `mattz.cc/p/domains`.
+- Production hostname: `domains.mattz.cc`.
 - Static, alphabetical portfolio grid with separate detail pages.
 - Registration, DNS, HTTPS, TLS, and Cloudflare status on every domain card.
 - Ninety days of history.
@@ -33,30 +34,24 @@ See `SPEC.md`, `CONTRACT.md`, and `QA.md` for the full product, API, and verific
 
 ## Recommended production architecture
 
-1. **Dedicated Cloudflare Worker**
-   - Own only `mattz.cc/p/domains*`.
-   - Serve the existing dependency-free frontend.
-   - Proxy only same-origin dashboard API requests to the protected origin.
-   - Remain separate from the supplements Worker and its routes.
-
-2. **Matt-only Cloudflare Access application**
-   - Protect the complete `mattz.cc/p/domains*` path, including API endpoints.
+1. **Matt-only Cloudflare Access application**
+   - Protect the complete `domains.mattz.cc` hostname, including API endpoints.
    - Reuse Matt's existing identity/email policy where practical.
    - Verify both page and API requests are blocked before authentication.
 
-3. **Loopback-only Mac mini service**
+2. **Loopback-only Mac mini service**
    - Run `dashboard/server.mjs` as a persistent macOS LaunchAgent.
    - Continue binding the Node service to `127.0.0.1` only.
    - Restart automatically after reboot or process failure.
    - Keep sanitized history and acknowledgements in the Git-ignored `dashboard/data/` directory.
 
-4. **Cloudflare Tunnel origin bridge**
-   - Connect the Worker to the loopback-only Mac mini service without opening a router port.
-   - Use a dedicated origin hostname and service authentication.
+3. **Cloudflare Tunnel origin bridge**
+   - Add `domains.mattz.cc` as a second ingress on the existing healthy named Tunnel, pointing to `http://127.0.0.1:4173`.
+   - Keep the existing Jellyfin ingress unchanged and preserve the final `http_status:404` rule.
    - Store tunnel/service credentials only in the host's secure credential mechanism; never commit them or expose them to browser code.
-   - The exact hostname, DNS record, tunnel mapping, and Access/service policy require Matt's explicit approval before creation.
+   - Matt approved `domains.mattz.cc` as the production hostname on September 9, 2026.
 
-5. **Scheduled history ingestion**
+4. **Scheduled history ingestion**
    - Keep the registered-domain monitor schedule at Monday, Wednesday, and Friday at 3:00 PM Eastern.
    - Update the scheduled workflow so each completed run also writes a sanitized dashboard snapshot.
    - Preserve the existing Telegram alert behavior.
@@ -64,7 +59,7 @@ See `SPEC.md`, `CONTRACT.md`, and `QA.md` for the full product, API, and verific
 
 ## Alternative deployment choices
 
-1. **Full dashboard through Cloudflare Tunnel — recommended**
+1. **Direct dashboard through Cloudflare Tunnel — selected**
    - Preserves Run all, per-domain rechecks, acknowledgements, and scheduled history.
    - Depends on the Mac mini and tunnel being online.
 
@@ -80,10 +75,8 @@ See `SPEC.md`, `CONTRACT.md`, and `QA.md` for the full product, API, and verific
 
 Obtain Matt's explicit approval for the following exact changes before applying them:
 
-- Deployment architecture choice; option 1 is recommended.
-- Dedicated origin hostname and resulting DNS record.
-- Cloudflare Tunnel creation or mapping.
-- Worker route `mattz.cc/p/domains*`.
+- Deployment architecture choice; direct Tunnel at `domains.mattz.cc` was selected September 9, 2026.
+- Tunnel mapping and resulting `domains.mattz.cc` DNS record.
 - Cloudflare Access application and Matt-only policy.
 - LaunchAgent installation and scheduled-job integration.
 
@@ -94,15 +87,14 @@ Do not ask Matt to paste credentials into chat. Use the existing host-owned secu
 1. Confirm the architecture choice and exact Cloudflare changes with Matt.
 2. Pull `main`, confirm commit `074c68d` or review any newer commits, and ensure the worktree is clean except for known unrelated files.
 3. Run the existing test and syntax suites.
-4. Add the production Worker adapter without changing the dashboard API contract.
-5. Add a LaunchAgent definition and operational documentation for the loopback Node service.
-6. Connect scheduled monitor results to the sanitized 90-day history store.
-7. Locally prove startup, restart, run locking, history pruning, acknowledgement persistence, and failure recovery.
-8. Run the repository safety precheck, inspect staged files, commit, and push.
-9. After approval, create the exact Tunnel/DNS mapping, Worker route, and Access policy.
-10. Deploy the exact pushed commit and complete live acceptance testing.
-11. Update the domain monitor's expected Cloudflare/route inventory so the intentional production resources do not create warnings.
-12. Commit and push any deployment-manifest or documentation changes.
+4. Install the LaunchAgent definitions for the loopback Node service and deterministic scheduled runner.
+5. Connect scheduled monitor results to the sanitized 90-day history store.
+6. Locally prove startup, restart, run locking, history pruning, acknowledgement persistence, and failure recovery.
+7. Run the repository safety precheck, inspect staged files, commit, and push.
+8. Create the exact Tunnel/DNS mapping and Access policy.
+9. Deploy the exact pushed commit and complete live acceptance testing.
+10. Update the domain monitor's expected Cloudflare/route inventory so the intentional production resources do not create warnings.
+11. Commit and push any deployment-manifest or documentation changes.
 
 ## Resume commands
 
@@ -129,7 +121,7 @@ Do not stage the unrelated `site-profiler/reports/` directory.
 
 - [ ] Unauthenticated page request is redirected to or blocked by Cloudflare Access.
 - [ ] Unauthenticated API requests cannot read data or trigger runs.
-- [ ] Matt can authenticate and load the portfolio at `/p/domains`.
+- [ ] Matt can authenticate and load the portfolio at `https://domains.mattz.cc/`.
 - [ ] All 11 registered domains appear alphabetically.
 - [ ] Domain detail pages, endpoints, categories, incidents, and history render correctly.
 - [ ] **Run all now** completes and refreshes the portfolio.
@@ -141,14 +133,14 @@ Do not stage the unrelated `site-profiler/reports/` directory.
 - [ ] Private/no-store, noindex, no-referrer, frame-denial, permissions, and CSP headers are present.
 - [ ] Browser-visible output contains no credentials, internal paths, raw IP addresses, or unsanitized command output.
 - [ ] Phone, tablet, and desktop layouts pass without overflow or controls smaller than 44×44px.
-- [ ] The domain-health monitor accepts the new intentional Worker route and origin hostname.
-- [ ] Repository `main`, deployed Worker source, and host service source identify the same release commit.
+- [ ] The domain-health monitor accepts the new intentional proxied hostname.
+- [ ] Repository `main` and the host service source identify the same release commit.
 
 ## Rollback plan
 
-1. Disable or remove the dedicated `mattz.cc/p/domains*` Worker route.
+1. Disable or remove the `domains.mattz.cc` Tunnel DNS route.
 2. Stop and unload the dashboard LaunchAgent.
-3. Disable the dedicated Tunnel mapping/origin hostname.
+3. Remove only the dashboard ingress from the shared Tunnel; leave Jellyfin unchanged.
 4. Leave the existing registered-domain monitor and its scheduled alerts running unchanged.
 5. Preserve `dashboard/data/` for diagnosis unless Matt explicitly requests deletion.
 6. Re-run the domain monitor and verify the pre-deployment route inventory and alert behavior.
@@ -161,8 +153,4 @@ Do not stage the unrelated `site-profiler/reports/` directory.
 
 ## Next conversation
 
-Ask Matt to choose the deployment architecture. Recommend:
-
-**1. Full dashboard via Cloudflare Tunnel**, retaining manual rechecks and acknowledgements.
-
-After that choice, present the exact proposed origin hostname, DNS record, Worker route, and Access policy for explicit approval before changing Cloudflare.
+Resume by verifying the committed release, installing the two LaunchAgents, adding the approved Tunnel/DNS mapping, creating the Matt-only Access application, and completing the live acceptance checklist.

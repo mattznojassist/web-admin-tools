@@ -141,7 +141,12 @@
       }
     },
     { "name": "Supplements detail route", "url": "https://mattz.cc/supplements/omega-3-fish-oil", "https_status": [200] },
-    { "name": "Private supplements Access boundary", "url": "https://mattz.cc/p/supplements", "https_status": [302] },
+    {
+      "name": "Private supplements Access boundary",
+      "url": "https://mattz.cc/p/supplements",
+      "https_status": [302],
+      "redirect_host_suffix": "cloudflareaccess.com"
+    },
     { "name": "Cannabis", "url": "https://cannabis.mattz.cc/", "https_status": [200] },
     { "name": "Games", "url": "https://games.mattz.cc/", "https_status": [200] },
     { "name": "Hash Hymn", "url": "https://hashhymn.mattz.cc/", "https_status": [200] },

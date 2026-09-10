@@ -6,6 +6,8 @@ require "net/http"
 require "uri"
 
 API_BASE = "https://api.cloudflare.com/client/v4"
+HTTP_TIMEOUT_SECONDS = 15
+MAX_ATTEMPTS = 3
 
 def credential_token
   return ENV["CLOUDFLARE_API_TOKEN"] unless ENV["CLOUDFLARE_API_TOKEN"].to_s.empty?
@@ -22,19 +24,40 @@ def credential_token
 end
 
 def api_request(token, path)
-  uri = URI("#{API_BASE}#{path}")
-  request = Net::HTTP::Get.new(uri)
-  request["Authorization"] = "Bearer #{token}"
-  request["Content-Type"] = "application/json"
+  attempts = 0
+  loop do
+    attempts += 1
+    begin
+      uri = URI("#{API_BASE}#{path}")
+      request = Net::HTTP::Get.new(uri)
+      request["Authorization"] = "Bearer #{token}"
+      request["Content-Type"] = "application/json"
 
-  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
-  payload = JSON.parse(response.body)
-  if response.is_a?(Net::HTTPSuccess) && payload["success"]
-    return [payload.fetch("result"), payload.fetch("result_info", {})]
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+        http.open_timeout = HTTP_TIMEOUT_SECONDS
+        http.read_timeout = HTTP_TIMEOUT_SECONDS
+        http.write_timeout = HTTP_TIMEOUT_SECONDS if http.respond_to?(:write_timeout=)
+        http.request(request)
+      end
+      payload = JSON.parse(response.body)
+      if response.is_a?(Net::HTTPSuccess) && payload["success"]
+        return [payload.fetch("result"), payload.fetch("result_info", {})]
+      end
+
+      if (response.code.to_i == 429 || response.code.to_i >= 500) && attempts < MAX_ATTEMPTS
+        retry_after = response["retry-after"].to_i
+        sleep(retry_after.positive? ? [retry_after, 5].min : attempts - 1)
+        next
+      end
+
+      messages = Array(payload["errors"]).map { |error| [error["code"], error["message"]].compact.join(": ") }
+      raise "Cloudflare API GET #{path} failed (HTTP #{response.code}): #{messages.join('; ')}"
+    rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, Errno::ECONNRESET, Errno::ETIMEDOUT
+      raise if attempts >= MAX_ATTEMPTS
+
+      sleep(attempts - 1)
+    end
   end
-
-  messages = Array(payload["errors"]).map { |error| [error["code"], error["message"]].compact.join(": ") }
-  raise "Cloudflare API GET #{path} failed (HTTP #{response.code}): #{messages.join('; ')}"
 end
 
 def paginated_request(token, path)

@@ -135,6 +135,21 @@ test('portfolio responses contain only the card-level contract', async () => {
   }
 });
 
+test('a stale snapshot is retained but presented as no recent data', async () => {
+  const [raw, config] = await Promise.all([
+    readFixture('monitor-output.json'),
+    readFixture('dashboard-config.json'),
+  ]);
+  const snapshot = transformMonitorResult(raw, config);
+  const portfolio = portfolioFromSnapshots([snapshot], config, idleRun, { stale: true });
+
+  assert.equal(portfolio.stale, true);
+  assert.equal(portfolio.lastRunAt, snapshot.checkedAt);
+  assert.equal(portfolio.overallStatus, 'no-data');
+  assert.equal(portfolio.counts.noData, expectedDomains.length);
+  assert.ok(portfolio.domains.every(({ status }) => status === 'no-data'));
+});
+
 test('an empty portfolio reports no recent data for every domain', async () => {
   const config = await readFixture('dashboard-config.json');
   const portfolio = buildEmptyPortfolio(config, { run: idleRun });

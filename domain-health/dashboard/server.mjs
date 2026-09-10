@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readAcknowledgements, readHistory, pruneSnapshots, updateAcknowledgement } from "./lib/history.mjs";
 import { domainDetailFromSnapshots, portfolioFromSnapshots } from "./lib/transform.mjs";
 import { RunConflictError, RunManager } from "./lib/run-manager.mjs";
-import { nextScheduledRun } from "./lib/schedule.mjs";
+import { nextScheduledRun, snapshotIsStale } from "./lib/schedule.mjs";
 import { validateAcknowledgement, validateDomain, validateIncidentId } from "./lib/validation.mjs";
 
 export const HOST = "127.0.0.1";
 export const DEFAULT_PORT = 4173;
-export const BASE_PATH = "/p/domains";
+export const BASE_PATH = "";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_PATHS = Object.freeze({
   config: resolve(HERE, "..", "targets-all.json"),
@@ -43,7 +43,7 @@ const MIME_TYPES = Object.freeze({
 
 function send(res, status, body, contentType) {
   res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": contentType, "Content-Length": Buffer.byteLength(body) });
-  res.end(body);
+  res.end(res.req?.method === "HEAD" ? undefined : body);
 }
 
 function sendJson(res, status, value) {
@@ -130,17 +130,26 @@ export async function createApp(options = {}) {
     try {
       const url = new URL(req.url, `http://${HOST}`);
       const path = url.pathname;
+      const method = req.method === "HEAD" ? "GET" : req.method;
 
-      if (req.method === "POST" && path.startsWith(`${BASE_PATH}/api/`) && !hasValidMutationOrigin(req)) {
+      if (method === "POST" && path.startsWith("/api/") && !hasValidMutationOrigin(req)) {
         return sendError(res, 403, "ORIGIN_REJECTED", "Cross-origin requests are not allowed");
       }
 
-      if (req.method === "GET" && (path === BASE_PATH || path === `${BASE_PATH}/`)) {
+      if (method === "GET" && path === "/healthz") {
+        return sendJson(res, 200, { status: "ok" });
+      }
+      if (method === "GET" && path === "/readyz") {
+        const ready = Array.isArray(config.registered_domains) && config.registered_domains.length > 0;
+        return sendJson(res, ready ? 200 : 503, { status: ready ? "ready" : "not-ready" });
+      }
+
+      if (method === "GET" && path === "/") {
         const body = await readFile(join(paths.public, "index.html"));
         return send(res, 200, body, MIME_TYPES[".html"]);
       }
-      if (req.method === "GET" && path.startsWith(`${BASE_PATH}/domain/`)) {
-        const encoded = path.slice(`${BASE_PATH}/domain/`.length);
+      if (method === "GET" && path.startsWith("/domain/")) {
+        const encoded = path.slice("/domain/".length);
         if (!encoded || encoded.includes("/")) return sendError(res, 404, "NOT_FOUND", "Not found");
         const domain = safeDecode(encoded);
         try { validateDomain(domain, config); } catch { return sendError(res, 404, "UNKNOWN_DOMAIN", "Unknown domain"); }
@@ -148,14 +157,15 @@ export async function createApp(options = {}) {
         return send(res, 200, body, MIME_TYPES[".html"]);
       }
 
-      if (req.method === "GET" && path === `${BASE_PATH}/api/portfolio`) {
-        const portfolio = portfolioFromSnapshots(await loadSnapshots(), config, runManager.getState(), {
-          now: now(), nextRunAt: nextRun()
+      if (method === "GET" && path === "/api/portfolio") {
+        const snapshots = await loadSnapshots();
+        const portfolio = portfolioFromSnapshots(snapshots, config, runManager.getState(), {
+          now: now(), nextRunAt: nextRun(), stale: snapshots[0] ? snapshotIsStale(snapshots[0].checkedAt, now()) : false
         });
         return sendJson(res, 200, portfolio);
       }
-      if (req.method === "GET" && path.startsWith(`${BASE_PATH}/api/domains/`)) {
-        const suffix = path.slice(`${BASE_PATH}/api/domains/`.length);
+      if (method === "GET" && path.startsWith("/api/domains/")) {
+        const suffix = path.slice("/api/domains/".length);
         if (!suffix || suffix.includes("/")) return sendError(res, 404, "NOT_FOUND", "Not found");
         const decoded = safeDecode(suffix);
         let domain;
@@ -164,15 +174,16 @@ export async function createApp(options = {}) {
         return sendJson(res, 200, detail);
       }
 
-      if (req.method === "POST" && path === `${BASE_PATH}/api/run`) {
+      if (method === "POST" && path === "/api/run") {
         await runManager.run("all");
-        const portfolio = portfolioFromSnapshots(await loadSnapshots(), config, runManager.getState(), {
-          now: now(), nextRunAt: nextRun()
+        const snapshots = await loadSnapshots();
+        const portfolio = portfolioFromSnapshots(snapshots, config, runManager.getState(), {
+          now: now(), nextRunAt: nextRun(), stale: snapshots[0] ? snapshotIsStale(snapshots[0].checkedAt, now()) : false
         });
         return sendJson(res, 200, portfolio);
       }
-      if (req.method === "POST" && path.startsWith(`${BASE_PATH}/api/domains/`) && path.endsWith("/run")) {
-        const encoded = path.slice(`${BASE_PATH}/api/domains/`.length, -"/run".length);
+      if (method === "POST" && path.startsWith("/api/domains/") && path.endsWith("/run")) {
+        const encoded = path.slice("/api/domains/".length, -"/run".length);
         if (!encoded || encoded.includes("/")) return sendError(res, 404, "NOT_FOUND", "Not found");
         const decoded = safeDecode(encoded);
         let domain;
@@ -181,8 +192,8 @@ export async function createApp(options = {}) {
         const detail = domainDetailFromSnapshots(domain, await loadSnapshots(), config, await readAcknowledgements(acknowledgementsFile), runManager.getState());
         return sendJson(res, 200, detail);
       }
-      if (req.method === "POST" && path.startsWith(`${BASE_PATH}/api/incidents/`) && path.endsWith("/acknowledgement")) {
-        const encoded = path.slice(`${BASE_PATH}/api/incidents/`.length, -"/acknowledgement".length);
+      if (method === "POST" && path.startsWith("/api/incidents/") && path.endsWith("/acknowledgement")) {
+        const encoded = path.slice("/api/incidents/".length, -"/acknowledgement".length);
         const decoded = safeDecode(encoded);
         let incidentId;
         try { incidentId = validateIncidentId(decoded); } catch { return sendError(res, 400, "INVALID_INCIDENT_ID", "Invalid incident ID"); }
@@ -198,13 +209,13 @@ export async function createApp(options = {}) {
         return sendJson(res, 200, { incidentId, acknowledgement });
       }
 
-      if (req.method === "GET" && path.startsWith(`${BASE_PATH}/`)) {
-        const requested = safeDecode(path.slice(`${BASE_PATH}/`.length));
+      if (method === "GET" && path.startsWith("/")) {
+        const requested = safeDecode(path.slice(1));
         if (requested && !requested.includes("\\") && await serveFile(res, paths.public, requested)) return;
       }
 
-      const apiPath = path.startsWith(`${BASE_PATH}/api/`);
-      if (apiPath && !["GET", "POST"].includes(req.method)) return sendError(res, 405, "METHOD_NOT_ALLOWED", "Method not allowed");
+      const apiPath = path.startsWith("/api/");
+      if (apiPath && !["GET", "POST"].includes(method)) return sendError(res, 405, "METHOD_NOT_ALLOWED", "Method not allowed");
       return sendError(res, 404, "NOT_FOUND", "Not found");
     } catch (error) {
       if (error instanceof RunConflictError) return sendError(res, 409, "RUN_ACTIVE", error.message);
@@ -233,7 +244,7 @@ const isEntrypoint = process.argv[1] && import.meta.url === pathToFileURL(resolv
 if (isEntrypoint) {
   startServer().then((server) => {
     const address = server.address();
-    process.stdout.write(`Domain health dashboard listening on http://${HOST}:${address.port}${BASE_PATH}\n`);
+    process.stdout.write(`Domain health dashboard listening on http://${HOST}:${address.port}/\n`);
     const shutdown = () => {
       server.close(() => process.exit(0));
     };

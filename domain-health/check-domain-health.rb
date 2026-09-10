@@ -229,6 +229,18 @@ class DomainHealth
       add(resolved == expected ? "PASS" : "FAIL", name, resolved == expected ? "HTTPS redirects to the approved URL" : "HTTPS redirect target differs: #{resolved || '(missing Location)'}")
     end
 
+    if target.key?("redirect_host_suffix")
+      location = response["location"]
+      host = begin
+        location && URI.join(https_uri.to_s, location).host.to_s.downcase
+      rescue URI::InvalidURIError
+        ""
+      end
+      suffix = target.fetch("redirect_host_suffix").downcase
+      matches = host == suffix || host.end_with?(".#{suffix}")
+      add(matches ? "PASS" : "FAIL", name, matches ? "redirect leads to the approved authentication host" : "redirect does not lead to the approved authentication host")
+    end
+
     if target.key?("body_equals")
       expected_body = target.fetch("body_equals")
       if response.body == expected_body

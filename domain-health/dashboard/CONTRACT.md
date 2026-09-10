@@ -1,6 +1,6 @@
 # Dashboard implementation contract
 
-This contract lets the frontend, backend, and tests develop independently. The local prototype is served beneath `/p/domains` and binds only to `127.0.0.1`.
+This contract lets the frontend, backend, and tests develop independently. The dashboard is served at the root of `domains.mattz.cc` and binds locally only to `127.0.0.1`.
 
 ## File ownership during parallel implementation
 
@@ -17,13 +17,15 @@ Worst-state precedence is `failure`, `warning`, `no-data`, `healthy`. A non-appl
 
 ## Routes
 
-- `GET /p/domains` — portfolio HTML.
-- `GET /p/domains/domain/:domain` — domain-detail HTML shell.
-- `GET /p/domains/api/portfolio` — current portfolio JSON.
-- `GET /p/domains/api/domains/:domain` — one domain with current categories, endpoints, history, and incidents.
-- `POST /p/domains/api/run` — run the complete registered-domain monitor.
-- `POST /p/domains/api/domains/:domain/run` — run the same atomic complete monitor, then return the requested domain.
-- `POST /p/domains/api/incidents/:incidentId/acknowledgement` — save `{ "note": "..." }`; acknowledgement never alters severity.
+- `GET /` — portfolio HTML.
+- `GET /domain/:domain` — domain-detail HTML shell.
+- `GET /api/portfolio` — current portfolio JSON.
+- `GET /api/domains/:domain` — one domain with current categories, endpoints, history, and incidents.
+- `POST /api/run` — run the complete registered-domain monitor.
+- `POST /api/domains/:domain/run` — run the same atomic complete monitor, then return the requested domain.
+- `POST /api/incidents/:incidentId/acknowledgement` — save `{ "note": "..." }`; acknowledgement never alters severity.
+- `GET /healthz` — minimal liveness response.
+- `GET /readyz` — configuration readiness response.
 
 All mutating responses use JSON. Concurrent run attempts return HTTP `409`. Invalid input returns `400`, unknown domain/incident returns `404`, and unexpected failures return `500` with a sanitized message.
 

@@ -4,13 +4,13 @@ Verified locally on September 9, 2026 against a real sanitized registered-domain
 
 ## Automated checks
 
-- 26/26 dependency-free Node tests pass.
+- 37/37 dependency-free Node tests pass.
 - Node syntax checks pass for the server, frontend JavaScript, and every library module.
 - Tests cover all 11 configured domains, alphabetical order, category mapping, four-state precedence, non-applicable categories, 90-day pruning, incident filtering and stable IDs, acknowledgement validation, concurrent-run rejection, private headers, sanitized errors, and traversal rejection.
 
 ## Real monitor integration
 
-- Monitor runtime: approximately 12 seconds.
+- Monitor runtime: approximately 25–32 seconds with bounded Cloudflare API timeouts/retries.
 - Result: 10 healthy domains, 1 warning, 0 failures.
 - Portfolio API returns 11 alphabetically ordered domains.
 - `on-on.ai` detail returns five endpoints and the known `hashbot-next.on-on.ai` HTTP warning.

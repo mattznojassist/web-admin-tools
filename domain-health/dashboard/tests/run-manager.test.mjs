@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { RunConflictError, RunManager } from '../lib/run-manager.mjs';
+import { defaultExecuteMonitor, MonitorRunError, RunConflictError, RunManager } from '../lib/run-manager.mjs';
 import { readFixture } from './helpers.mjs';
 
 test('run manager rejects a concurrent monitor run and clears state in finally', async (t) => {
@@ -65,4 +65,19 @@ test('run manager rejects unconfigured and traversal scopes before execution', a
   await assert.rejects(manager.run('../mattz.cc'));
   await assert.rejects(manager.run('example.net'));
   assert.equal(executions, 0);
+});
+
+test('default monitor execution enforces its overall deadline', async (t) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'domain-health-timeout-test-'));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const monitor = join(dataDir, 'slow-monitor.sh');
+  await writeFile(monitor, '#!/bin/sh\nsleep 5\nprintf \'{"results":[]}\\n\'\n', 'utf8');
+  await chmod(monitor, 0o700);
+
+  const startedAt = Date.now();
+  await assert.rejects(
+    defaultExecuteMonitor(monitor, { timeoutMs: 50, killGraceMs: 50 }),
+    (error) => error instanceof MonitorRunError && /timed out/i.test(error.message),
+  );
+  assert.ok(Date.now() - startedAt < 1_000);
 });

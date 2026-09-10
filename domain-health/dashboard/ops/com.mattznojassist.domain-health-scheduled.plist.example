@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.mattznojassist.domain-health-scheduled</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__PROJECT__/domain-health/dashboard/scheduled-run.mjs</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__PROJECT__/domain-health</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>DOMAIN_HEALTH_NOTIFY_TARGET</key>
+    <string>SET_LOCALLY</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/domain-health-scheduled.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/domain-health-scheduled.err.log</string>
+</dict>
+</plist>

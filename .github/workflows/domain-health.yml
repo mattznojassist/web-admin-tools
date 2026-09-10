@@ -1,0 +1,47 @@
+name: domain-health
+
+on:
+  push:
+    paths:
+      - "domain-health/**"
+      - ".github/workflows/domain-health.yml"
+  pull_request:
+    paths:
+      - "domain-health/**"
+      - ".github/workflows/domain-health.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Validate scripts and configuration
+        run: |
+          bash -n domain-health/run-registered-domain-health.sh
+          ruby -c domain-health/cloudflare-zone-inventory.rb
+          ruby -c domain-health/check-domain-health.rb
+          ruby -rjson -e 'JSON.parse(File.read("domain-health/targets-all.json")); JSON.parse(File.read("domain-health/dashboard/schedule.json"))'
+          node --check domain-health/dashboard/server.mjs
+          node --check domain-health/dashboard/scheduled-run.mjs
+          node --check domain-health/dashboard/public/app.js
+      - name: Run dashboard tests
+        run: node --test domain-health/dashboard/tests/*.test.mjs
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ShellCheck
+        run: shellcheck domain-health/run-registered-domain-health.sh

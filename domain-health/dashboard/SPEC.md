@@ -22,7 +22,7 @@ Provide Matt with a private, mobile-first view of the health of every registered
 14. Above the grid, show overall status, last run, next scheduled run, Run all now, and counts for all four states.
 15. Follow the device light/dark preference and provide a small manual override toggle.
 16. Detail pages provide status, acknowledgement notes, and recheck only—no remediation links, commands, or configuration controls.
-17. The intended production route is `https://mattz.cc/p/domains`.
+17. The production route is `https://domains.mattz.cc/`.
 
 ## Information architecture
 
@@ -86,4 +86,4 @@ Provide Matt with a private, mobile-first view of the health of every registered
 
 ## Production architecture boundary
 
-The local prototype can invoke the existing host monitor directly. Production manual rechecks require an authenticated bridge from the private Worker route to the host runner or a separately approved execution design. No production route, Cloudflare Access policy, secret, tunnel, or DNS change is authorized by this specification alone.
+The production service invokes the existing host monitor directly from a loopback-only Node process. `domains.mattz.cc` reaches that process through Cloudflare Tunnel, and Cloudflare Access protects the entire hostname for Matt only. The dashboard remains read-only with respect to DNS, registrar, Worker, certificate, and service configuration.

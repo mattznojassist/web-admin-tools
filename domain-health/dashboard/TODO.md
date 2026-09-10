@@ -13,10 +13,11 @@
 
 - [x] Document the proposed production architecture and deployment handoff in `RESUME.md`.
 - [x] Document the post-prototype efficiency and reliability review in `IMPROVEMENTS.md`.
-- [ ] Complete the Priority 0 hardening items in `IMPROVEMENTS.md`.
-- [ ] Approve the final prototype.
-- [ ] Approve the production manual-run bridge architecture.
-- [ ] Feed scheduled monitor results into the dashboard's 90-day history store.
-- [ ] Add the exact Worker route for `mattz.cc/p/domains*`.
-- [ ] Add or extend the Matt-only Cloudflare Access application.
+- [ ] Complete the remaining Priority 0 schema and cross-process storage hardening in `IMPROVEMENTS.md`.
+- [x] Approve the final prototype and production deployment.
+- [x] Select the direct-Tunnel production architecture at `domains.mattz.cc`.
+- [x] Add deterministic scheduled history ingestion and failure/recovery notification code.
+- [ ] Install and verify the dashboard and scheduled-run LaunchAgents.
+- [ ] Add `domains.mattz.cc` to the existing named Tunnel without changing Jellyfin ingress.
+- [ ] Add the Matt-only Cloudflare Access application for `domains.mattz.cc`.
 - [ ] Verify unauthenticated Access redirect and authenticated behavior.

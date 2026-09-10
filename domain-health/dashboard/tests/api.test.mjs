@@ -64,6 +64,28 @@ test('portfolio API returns all configured domains alphabetically with private h
   assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
 });
 
+test('root dashboard and health endpoints are available without exposing internals', async (t) => {
+  const origin = await serveForTest(t);
+  const [root, live, ready] = await Promise.all([
+    fetch(`${origin}/`),
+    fetch(`${origin}/healthz`),
+    fetch(`${origin}/readyz`),
+  ]);
+
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /<title>Fixture<\/title>/);
+  assert.deepEqual(await live.json(), { status: 'ok' });
+  assert.deepEqual(await ready.json(), { status: 'ready' });
+});
+
+test('HEAD follows root GET routing without a response body', async (t) => {
+  const origin = await serveForTest(t);
+  const response = await fetch(`${origin}/`, { method: 'HEAD' });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), '');
+  assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
+});
+
 test('API maps a concurrent run to HTTP 409 without leaking internals', async (t) => {
   const runManager = {
     getState: () => ({ active: true, startedAt: '2026-09-09T12:00:00Z', scope: 'all' }),
