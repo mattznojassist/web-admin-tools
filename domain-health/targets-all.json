@@ -39,6 +39,7 @@
         "name": "mattz.cc",
         "required_web_hosts": [
           "cannabis.mattz.cc",
+          "domains.mattz.cc",
           "games.mattz.cc",
           "hashhymn.mattz.cc",
           "jellyfin.mattz.cc",
@@ -54,6 +55,7 @@
         ],
         "required_proxied_hosts": [
           "cannabis.mattz.cc",
+          "domains.mattz.cc",
           "games.mattz.cc",
           "hashhymn.mattz.cc",
           "jellyfin.mattz.cc",
@@ -144,6 +146,12 @@
     {
       "name": "Private supplements Access boundary",
       "url": "https://mattz.cc/p/supplements",
+      "https_status": [302],
+      "redirect_host_suffix": "cloudflareaccess.com"
+    },
+    {
+      "name": "Private domain dashboard Access boundary",
+      "url": "https://domains.mattz.cc/",
       "https_status": [302],
       "redirect_host_suffix": "cloudflareaccess.com"
     },

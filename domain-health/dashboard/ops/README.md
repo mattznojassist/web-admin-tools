@@ -9,6 +9,12 @@ The tracked plists are templates. Replace `__HOME__`, `__NODE__`, and `__PROJECT
 
 Cloudflare Tunnel maps `domains.mattz.cc` to `http://127.0.0.1:4173`. Cloudflare Access protects the entire hostname for Matt only. The existing Jellyfin ingress remains unchanged and the final catch-all remains `http_status:404`.
 
+`cloudflare-access.rb` idempotently creates or verifies the Access application and clones the approved email selector from the existing Matt-only supplements policy. It reads Cloudflare credentials from the protected host credential file and never prints the token or email address.
+
+```bash
+ruby dashboard/ops/cloudflare-access.rb
+```
+
 ## Local checks
 
 ```bash

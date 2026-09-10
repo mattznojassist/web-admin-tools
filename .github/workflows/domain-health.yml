@@ -32,6 +32,7 @@ jobs:
           bash -n domain-health/run-registered-domain-health.sh
           ruby -c domain-health/cloudflare-zone-inventory.rb
           ruby -c domain-health/check-domain-health.rb
+          ruby -c domain-health/dashboard/ops/cloudflare-access.rb
           ruby -rjson -e 'JSON.parse(File.read("domain-health/targets-all.json")); JSON.parse(File.read("domain-health/dashboard/schedule.json"))'
           node --check domain-health/dashboard/server.mjs
           node --check domain-health/dashboard/scheduled-run.mjs

@@ -1,6 +1,6 @@
 # Dashboard QA record
 
-Verified locally on September 9, 2026 against a real sanitized registered-domain monitor result.
+Verified locally and at the production boundary on September 9, 2026 against a real sanitized registered-domain monitor result.
 
 ## Automated checks
 
@@ -36,4 +36,9 @@ System Chrome was run with an isolated temporary profile; the normal browser pro
 - Browser-visible output redacts credential-like values, internal paths, and raw IPv4/IPv6 addresses.
 - Mutating endpoints reject cross-origin browser requests.
 - Local history, acknowledgements, and lock files are ignored by Git.
-- Production route, DNS, Cloudflare Access, tunnels, and secrets remain unchanged.
+- `domains.mattz.cc` routes through the existing named Tunnel while the Node origin remains loopback-only.
+- Unauthenticated requests to the page, API, liveness, and readiness endpoints redirect specifically to the approved Cloudflare Access host.
+- The existing Jellyfin ingress remains healthy after the shared Tunnel reload.
+- The deterministic scheduled LaunchAgent completed a real run, wrote one history snapshot, sent no healthy-run notification, and exited zero.
+- The old LLM-backed OpenClaw cron job is disabled.
+- Matt-authenticated browser verification remains the final user-side acceptance check.

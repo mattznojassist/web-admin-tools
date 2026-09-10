@@ -4,12 +4,12 @@ Last reviewed: September 9, 2026
 
 ## Purpose
 
-Preserve the efficiency, reliability, security, and maintainability improvements identified during the post-prototype review. These are recommendations for the next implementation phase; this document does not authorize production, DNS, Tunnel, Access, scheduler, or host-service changes.
+Preserve the efficiency, reliability, security, and maintainability improvements identified during the post-prototype review. Matt approved and completed the straightforward direct-Tunnel deployment on September 9, 2026; future infrastructure changes still require exact approval.
 
 ## Verified baseline
 
-- The deterministic monitor currently produces 196 results across 11 registered domains and 30 configured web targets.
-- Latest deployment-time result: 195 passes, one known warning, and zero failures.
+- The deterministic monitor currently produces 200 results across 11 registered domains and 31 configured web targets.
+- Latest deployment-time result: 199 passes, one known warning, and zero failures.
 - Direct deterministic execution takes approximately 25–32 seconds with the hardened Cloudflare inventory path; network latency accounts for much of the variation.
 - The most recent scheduled OpenClaw agent turn took approximately 39 seconds.
 - The dashboard test suite passes 37/37 tests in approximately 0.1 seconds.
@@ -18,9 +18,15 @@ Preserve the efficiency, reliability, security, and maintainability improvements
   - `../check-domain-health.rb` checks registration, nameservers, HTTP, HTTPS, TLS, redirects, response bodies, headers, and inventory drift.
   - `../run-registered-domain-health.sh` safely joins inventory collection and checking.
   - `lib/` transforms, validates, locks, and retains dashboard data.
-- The LLM currently launches the exact wrapper command and formats failure delivery. It does not perform the health analysis.
+- A deterministic LaunchAgent now runs the exact wrapper, records dashboard history, and handles failure/recovery delivery. The former LLM-backed scheduled job is disabled.
 
-## Priority 0 — complete before production
+## Deployment status
+
+- Completed: deterministic scheduler/notifier, overall run deadline and process-group cleanup, bounded Cloudflare API retry/timeouts, shared schedule configuration, four-day stale presentation, unified scheduled/manual locking and history, direct Tunnel routing, Access boundary checks, liveness/readiness endpoints, and macOS/Ubuntu CI.
+- Remaining Priority 0 work: versioned structured result schema and stronger cross-process history integrity tests.
+- Remaining Priority 1 work: registrar/authoritative nameserver comparison, richer readiness/logging/corruption handling, and the additional fault-injection cases listed below.
+
+## Priority 0 — high-priority follow-up
 
 ### 1. Replace the scheduled LLM turn with a deterministic job runner
 

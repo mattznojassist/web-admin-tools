@@ -44,4 +44,4 @@ The automated suite covers transformation, category/status precedence, 90-day pr
 
 The selected route is `https://domains.mattz.cc/`, protected for Matt only by Cloudflare Access. The production origin remains a loopback-only service reached through Cloudflare Tunnel.
 
-The existing scheduled monitor currently runs outside this local server. A production design must explicitly feed those scheduled results into dashboard history; otherwise only dashboard-triggered runs would appear in the 90-day view.
+Production uses `scheduled-run.mjs` through a macOS LaunchAgent on Monday, Wednesday, and Friday at 3:00 PM Eastern. Scheduled and manual checks share the same lock and 90-day history path; failure and recovery alerts are generated deterministically without an LLM turn.

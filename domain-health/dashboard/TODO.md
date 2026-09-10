@@ -7,7 +7,7 @@
 - [x] Build the local portfolio and detail-page prototype.
 - [x] Add 90-day history, acknowledgement notes, and manual runs.
 - [x] Complete phone, tablet, desktop, accessibility, security, and functional QA.
-- [ ] Share a private temporary preview with Matt.
+- [x] Replace the temporary-preview step with the protected production deployment.
 
 ## Production (requires approval)
 
@@ -17,7 +17,8 @@
 - [x] Approve the final prototype and production deployment.
 - [x] Select the direct-Tunnel production architecture at `domains.mattz.cc`.
 - [x] Add deterministic scheduled history ingestion and failure/recovery notification code.
-- [ ] Install and verify the dashboard and scheduled-run LaunchAgents.
-- [ ] Add `domains.mattz.cc` to the existing named Tunnel without changing Jellyfin ingress.
-- [ ] Add the Matt-only Cloudflare Access application for `domains.mattz.cc`.
-- [ ] Verify unauthenticated Access redirect and authenticated behavior.
+- [x] Install and verify the dashboard and scheduled-run LaunchAgents.
+- [x] Add `domains.mattz.cc` to the existing named Tunnel without changing Jellyfin ingress.
+- [x] Add the Matt-only Cloudflare Access application for `domains.mattz.cc`.
+- [x] Verify unauthenticated page, API, liveness, and readiness redirects through Cloudflare Access.
+- [ ] Have Matt complete the authenticated browser acceptance check.
