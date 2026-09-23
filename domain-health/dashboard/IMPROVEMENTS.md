@@ -8,8 +8,8 @@ Preserve the efficiency, reliability, security, and maintainability improvements
 
 ## Verified baseline
 
-- The deterministic monitor currently produces 200 results across 11 registered domains and 31 configured web targets.
-- Latest deployment-time result: 199 passes, one known warning, and zero failures.
+- The deterministic monitor covers 13 registered domains; current result and web-target counts are recorded in the latest live validation.
+- Latest live result: 244 passes, one known warning, and zero failures.
 - Direct deterministic execution takes approximately 25–32 seconds with the hardened Cloudflare inventory path; network latency accounts for much of the variation.
 - The most recent scheduled OpenClaw agent turn took approximately 39 seconds.
 - The dashboard test suite passes 37/37 tests in approximately 0.1 seconds.

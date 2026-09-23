@@ -18,23 +18,25 @@ The monitor never changes registrations, DNS, Cloudflare settings, routes, certi
 
 ## Coverage
 
-The registered-domain inventory currently contains 11 domains:
+The registered-domain inventory currently contains 13 domains:
 
 - `hashbot.ai`
 - `iah2027.com`
 - `mattz.cc`
+- `mattznoj.ai`
 - `mattznoj.com`
 - `mattznoj.me`
 - `mattznojassist.com`
+- `notoe.ai`
 - `notoe.org`
 - `o2h3.cc`
 - `o2h3.org`
 - `on-on.ai`
 - `znoj.net`
 
-All 11 receive registrar, expiry, auto-renew, lock, and public nameserver checks. Ten also have DNS zones visible to the protected multi-zone token and receive zone/inventory checks. `iah2027.com` is present in the registrar inventory but has no visible zone or web target in that token's zone inventory.
+All 13 receive registrar, expiry, auto-renew, lock, and public nameserver checks. Twelve also have DNS zones visible to the protected multi-zone token and receive zone/inventory checks. `iah2027.com` is present in the registrar inventory but has no visible zone or web target in that token's zone inventory. `mattznoj.ai` has an active zone with no web targets yet, so it receives registration, nameserver, zone-state, DNS-inventory, and Worker-route checks until the professional site is deployed.
 
-Web checks cover the active apex or subdomain sites across `hashbot.ai`, `mattz.cc`, `mattznojassist.com`, `o2h3.cc`, `o2h3.org`, `on-on.ai`, and `znoj.net`. Registered domains without web DNS are still covered by the registration and nameserver checks.
+Web checks cover the active apex or subdomain sites across `hashbot.ai`, `mattz.cc`, `mattznojassist.com`, `notoe.ai`, `notoe.org`, `o2h3.cc`, `o2h3.org`, `on-on.ai`, and `znoj.net`. The four legacy `notoe.org` surfaces are checked for exact permanent redirects to their `notoe.ai` equivalents. Registered domains without web DNS are still covered by the registration and nameserver checks.
 
 ## Run
 
@@ -72,6 +74,6 @@ The Jellyfin Cloudflare Tunnel was restored on 2026-09-04 with a persistent laun
 
 ## Schedule and alerts
 
-The OpenClaw job `registered-domain-health` runs at **3:00 PM America/New_York every Monday, Wednesday, and Friday**. It sends Matt a Telegram alert only when a required check fails or a known condition changes unexpectedly. Clean runs remain silent.
+The deterministic LaunchAgent `com.mattznojassist.domain-health-scheduled` runs at **3:00 PM America/New_York every Monday, Wednesday, and Friday**. It sends Matt a Telegram alert only when a required check fails or a known condition changes unexpectedly. Clean runs remain silent.
 
 The approved proxied-host inventory includes `scalloping.mattz.cc`, which is also checked for a successful HTTPS response.

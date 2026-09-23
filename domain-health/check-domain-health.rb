@@ -232,7 +232,7 @@ class DomainHealth
     if target.key?("redirect_host_suffix")
       location = response["location"]
       host = begin
-        location && URI.join(https_uri.to_s, location).host.to_s.downcase
+        location ? URI.join(https_uri.to_s, location).host.to_s.downcase : ""
       rescue URI::InvalidURIError
         ""
       end

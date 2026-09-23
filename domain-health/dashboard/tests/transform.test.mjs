@@ -17,9 +17,11 @@ const expectedDomains = [
   'hashbot.ai',
   'iah2027.com',
   'mattz.cc',
+  'mattznoj.ai',
   'mattznoj.com',
   'mattznoj.me',
   'mattznojassist.com',
+  'notoe.ai',
   'notoe.org',
   'o2h3.cc',
   'o2h3.org',
@@ -36,7 +38,7 @@ test('status vocabulary has the documented worst-state precedence', () => {
   assert.equal(worstStatus(['warning', 'failure']), 'failure');
 });
 
-test('transform includes all 11 configured domains in stable alphabetical order', async () => {
+test('transform includes all 13 configured domains in stable alphabetical order', async () => {
   const [raw, config] = await Promise.all([
     readFixture('monitor-output.json'),
     readFixture('dashboard-config.json'),
@@ -47,7 +49,7 @@ test('transform includes all 11 configured domains in stable alphabetical order'
   assert.equal(Date.parse(snapshot.checkedAt), Date.parse(raw.checked_at));
   assert.equal(snapshot.overallStatus, 'warning');
   assert.deepEqual(snapshot.counts, {
-    healthy: 10,
+    healthy: 12,
     warning: 1,
     failure: 0,
     noData: 0,
@@ -160,7 +162,7 @@ test('an empty portfolio reports no recent data for every domain', async () => {
     healthy: 0,
     warning: 0,
     failure: 0,
-    noData: 11,
+    noData: 13,
   });
 });
 

@@ -10,8 +10,8 @@ Resume operation or future improvements for the private domain-health dashboard 
 
 - The production dashboard is deployed from the private `web-admin-tools` repository.
 - Review the latest `main` commit and deployment notes before resuming.
-- The dashboard covers all 11 registered domains and uses real sanitized monitor output.
-- Current verified result: 10 healthy domains, 1 warning, and 0 failures; the complete production monitor reports 199 passes, one warning, and zero failures.
+- The dashboard covers all 13 registered domains and uses real sanitized monitor output.
+- Current verified result: 12 healthy domains, 1 warning, and 0 failures; the complete production monitor reports 244 passes, one warning, and zero failures.
 - The known warning is `hashbot-next.on-on.ai` serving HTTP instead of redirecting to HTTPS; HTTPS remains healthy.
 - The automated suite passes 37/37 tests.
 - Browser QA passed at 390px, 768px, and 1200px with no horizontal overflow or undersized controls.
@@ -124,7 +124,7 @@ Do not stage the unrelated `site-profiler/reports/` directory.
 - [x] Unauthenticated page request is redirected to Cloudflare Access.
 - [x] Unauthenticated API requests cannot read data or trigger runs.
 - [ ] Matt can authenticate and load the portfolio at `https://domains.mattz.cc/`.
-- [x] All 11 registered domains appear alphabetically in local production-source QA.
+- [x] All 13 registered domains appear alphabetically in local production-source QA.
 - [x] Domain detail pages, endpoints, categories, incidents, and history render correctly in local production-source QA.
 - [x] **Run all now** completes and refreshes the portfolio locally.
 - [x] Per-domain **Recheck domain** completes and refreshes the selected detail page locally.

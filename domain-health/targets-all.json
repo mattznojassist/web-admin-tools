@@ -6,9 +6,11 @@
     "hashbot.ai",
     "iah2027.com",
     "mattz.cc",
+    "mattznoj.ai",
     "mattznoj.com",
     "mattznoj.me",
     "mattznojassist.com",
+    "notoe.ai",
     "notoe.org",
     "o2h3.cc",
     "o2h3.org",
@@ -18,9 +20,11 @@
   "zone_domains": [
     "hashbot.ai",
     "mattz.cc",
+    "mattznoj.ai",
     "mattznoj.com",
     "mattznoj.me",
     "mattznojassist.com",
+    "notoe.ai",
     "notoe.org",
     "o2h3.cc",
     "o2h3.org",
@@ -75,6 +79,7 @@
           { "pattern": "mattz.cc/supplements*", "script": "mattz-private-supplements" }
         ]
       },
+      { "name": "mattznoj.ai", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
       { "name": "mattznoj.com", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
       { "name": "mattznoj.me", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
       {
@@ -83,7 +88,23 @@
         "required_proxied_hosts": ["mattznojassist.com"],
         "worker_routes": []
       },
-      { "name": "notoe.org", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
+      {
+        "name": "notoe.ai",
+        "required_web_hosts": ["hashes.notoe.ai", "map.notoe.ai", "notoe.ai", "stats.notoe.ai"],
+        "required_proxied_hosts": ["hashes.notoe.ai", "map.notoe.ai", "notoe.ai", "stats.notoe.ai"],
+        "worker_routes": []
+      },
+      {
+        "name": "notoe.org",
+        "required_web_hosts": ["hashes.notoe.org", "map.notoe.org", "notoe.org", "stats.notoe.org"],
+        "required_proxied_hosts": ["hashes.notoe.org", "map.notoe.org", "notoe.org", "stats.notoe.org"],
+        "worker_routes": [
+          { "pattern": "hashes.notoe.org/*", "script": "notoe-org-redirect" },
+          { "pattern": "map.notoe.org/*", "script": "notoe-org-redirect" },
+          { "pattern": "notoe.org/*", "script": "notoe-org-redirect" },
+          { "pattern": "stats.notoe.org/*", "script": "notoe-org-redirect" }
+        ]
+      },
       {
         "name": "o2h3.cc",
         "required_web_hosts": ["o2h3.cc", "www.o2h3.cc"],
@@ -144,10 +165,9 @@
     },
     { "name": "Supplements detail route", "url": "https://mattz.cc/supplements/omega-3-fish-oil", "https_status": [200] },
     {
-      "name": "Private supplements Access boundary",
+      "name": "Retired private supplements route",
       "url": "https://mattz.cc/p/supplements",
-      "https_status": [302],
-      "redirect_host_suffix": "cloudflareaccess.com"
+      "https_status": [410]
     },
     {
       "name": "Private domain dashboard Access boundary",
@@ -177,6 +197,14 @@
     { "name": "Hashbot", "url": "https://hashbot.ai/", "https_status": [200] },
     { "name": "Hashbot www", "url": "https://www.hashbot.ai/", "https_status": [200] },
     { "name": "Matt Znoj Assist", "url": "https://mattznojassist.com/", "https_status": [200] },
+    { "name": "No Toe", "url": "https://notoe.ai/", "https_status": [200] },
+    { "name": "No Toe hashes", "url": "https://hashes.notoe.ai/", "https_status": [200] },
+    { "name": "No Toe map", "url": "https://map.notoe.ai/", "https_status": [200] },
+    { "name": "No Toe stats", "url": "https://stats.notoe.ai/", "https_status": [200] },
+    { "name": "No Toe legacy apex redirect", "url": "https://notoe.org/", "https_status": [301], "http_redirect_url": "https://notoe.ai/", "https_redirect_url": "https://notoe.ai/" },
+    { "name": "No Toe legacy hashes redirect", "url": "https://hashes.notoe.org/", "https_status": [301], "http_redirect_url": "https://hashes.notoe.ai/", "https_redirect_url": "https://hashes.notoe.ai/" },
+    { "name": "No Toe legacy map redirect", "url": "https://map.notoe.org/", "https_status": [301], "http_redirect_url": "https://map.notoe.ai/", "https_redirect_url": "https://map.notoe.ai/" },
+    { "name": "No Toe legacy stats redirect", "url": "https://stats.notoe.org/", "https_status": [301], "http_redirect_url": "https://stats.notoe.ai/", "https_redirect_url": "https://stats.notoe.ai/" },
     {
       "name": "O2H3 .cc apex",
       "url": "https://o2h3.cc/",
