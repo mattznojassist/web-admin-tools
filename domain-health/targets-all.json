@@ -79,7 +79,12 @@
           { "pattern": "mattz.cc/supplements*", "script": "mattz-private-supplements" }
         ]
       },
-      { "name": "mattznoj.ai", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
+      {
+        "name": "mattznoj.ai",
+        "required_web_hosts": ["mattznoj.ai", "www.mattznoj.ai"],
+        "required_proxied_hosts": ["mattznoj.ai", "www.mattznoj.ai"],
+        "worker_routes": []
+      },
       { "name": "mattznoj.com", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
       { "name": "mattznoj.me", "required_web_hosts": [], "required_proxied_hosts": [], "worker_routes": [] },
       {
@@ -196,6 +201,18 @@
     { "name": "Web tech support", "url": "https://web-tech-support.mattz.cc/", "https_status": [200] },
     { "name": "Hashbot", "url": "https://hashbot.ai/", "https_status": [200] },
     { "name": "Hashbot www", "url": "https://www.hashbot.ai/", "https_status": [200] },
+    {
+      "name": "Matthew Znoj professional site",
+      "url": "https://mattznoj.ai/",
+      "https_status": [200],
+      "required_headers": {
+        "content-security-policy": "default-src",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-robots-tag": "noindex"
+      }
+    },
+    { "name": "Matthew Znoj professional site www", "url": "https://www.mattznoj.ai/", "https_status": [200], "required_headers": { "x-robots-tag": "noindex" } },
     { "name": "Matt Znoj Assist", "url": "https://mattznojassist.com/", "https_status": [200] },
     { "name": "No Toe", "url": "https://notoe.ai/", "https_status": [200] },
     { "name": "No Toe hashes", "url": "https://hashes.notoe.ai/", "https_status": [200] },

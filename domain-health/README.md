@@ -34,9 +34,9 @@ The registered-domain inventory currently contains 13 domains:
 - `on-on.ai`
 - `znoj.net`
 
-All 13 receive registrar, expiry, auto-renew, lock, and public nameserver checks. Twelve also have DNS zones visible to the protected multi-zone token and receive zone/inventory checks. `iah2027.com` is present in the registrar inventory but has no visible zone or web target in that token's zone inventory. `mattznoj.ai` has an active zone with no web targets yet, so it receives registration, nameserver, zone-state, DNS-inventory, and Worker-route checks until the professional site is deployed.
+All 13 receive registrar, expiry, auto-renew, lock, and public nameserver checks. Twelve also have DNS zones visible to the protected multi-zone token and receive zone/inventory checks. `iah2027.com` is present in the registrar inventory but has no visible zone or web target in that token's zone inventory. The noindex soft launch at `mattznoj.ai` is monitored at both the apex and `www` hostnames, including web inventory, HTTPS, TLS, security headers, and noindex protection.
 
-Web checks cover the active apex or subdomain sites across `hashbot.ai`, `mattz.cc`, `mattznojassist.com`, `notoe.ai`, `notoe.org`, `o2h3.cc`, `o2h3.org`, `on-on.ai`, and `znoj.net`. The four legacy `notoe.org` surfaces are checked for exact permanent redirects to their `notoe.ai` equivalents. Registered domains without web DNS are still covered by the registration and nameserver checks.
+Web checks cover the active apex or subdomain sites across `hashbot.ai`, `mattz.cc`, `mattznoj.ai`, `mattznojassist.com`, `notoe.ai`, `notoe.org`, `o2h3.cc`, `o2h3.org`, `on-on.ai`, and `znoj.net`. The four legacy `notoe.org` surfaces are checked for exact permanent redirects to their `notoe.ai` equivalents. Registered domains without web DNS are still covered by the registration and nameserver checks.
 
 ## Run
 
